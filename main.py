@@ -42,29 +42,59 @@ lock_file = None
 
 
 def acquire_lock():
-    """Acquire a lock file to ensure only one instance runs"""
+    """Acquire an exclusive lock to ensure only one instance runs.
+
+    Uses fcntl.flock for kernel-level enforcement. The lock is
+    automatically released when the process exits, even on crash
+    or SIGKILL.
+    """
     global lock_file
     try:
+        lock_file = open(LOCK_FILE_PATH, "r+")
+    except FileNotFoundError:
         lock_file = open(LOCK_FILE_PATH, "w")
+
+    try:
         fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        lock_file.write(str(os.getpid()))
-        lock_file.flush()
-        return True
-    except IOError:
-        if lock_file:
-            lock_file.close()
+    except (IOError, OSError):
+        existing_pid = "?"
+        try:
+            lock_file.seek(0)
+            content = lock_file.read().strip()
+            if content:
+                existing_pid = content
+        except Exception:
+            pass
+        lock_file.close()
+        lock_file = None
+        logger.error(
+            f"Another Jakey instance is already running (PID: {existing_pid}). "
+            f"To fix: kill {existing_pid}, then restart."
+        )
         return False
+
+    lock_file.seek(0)
+    lock_file.truncate()
+    lock_file.write(str(os.getpid()))
+    lock_file.flush()
+    return True
 
 
 def release_lock():
-    """Release the lock file"""
+    """Release the lock file.
+
+    Unlinks the path while still holding the flock, then closes the fd.
+    This ordering prevents a race where another process could open the
+    same path and lock a different inode.
+    """
     global lock_file
     if lock_file:
-        lock_file.close()
         try:
             os.unlink(LOCK_FILE_PATH)
-        except:
+        except OSError:
             pass
+        lock_file.close()
+        lock_file = None
 
 
 def signal_handler(signum, frame):

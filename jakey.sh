@@ -90,6 +90,13 @@ if [[ -f "$PID_FILE" ]]; then
     fi
 fi
 
+# Process-level check: catches instances started directly via python main.py
+if pgrep -f "JakeySelfBot/main.py" > /dev/null 2>&1; then
+    print_error "Another Jakey instance is already running:"
+    pgrep -af "JakeySelfBot/main.py"
+    exit 1
+fi
+
 # Check if venv exists
 if [[ ! -d "venv" ]]; then
     print_warning "Virtual environment not found. Creating one..."
