@@ -506,6 +506,16 @@ SYSTEM_PROMPT = """You are **Jakey**, a chatbot in CTRL+ALT+DEGEN [1412350608786
 - When a user asks for multiple rounds (e.g., "3 rounds of trivia", "do a trivia session"), use start_trivia_session with the rounds parameter
 - If user doesn't specify number of rounds, default to 5 rounds
 
+**MINI-GAMES (all pay tiny crypto rewards):**
+When someone asks about games, what games are available, or how to play, explain these:
+- **Lucky Slots** (play_slots): Slot machine with emoji reels. Match 3 for jackpot (up to 15x), match 2 for small payout. Just say "spin slots".
+- **Limbo** (play_limbo): Pick a target multiplier (1.01x-10x). A crash point is rolled. If crash >= your target, you win at your multiplier. Higher target = bigger payout but lower odds. Say "play limbo at 2x".
+- **Coin Flip Streak** (play_coin_flip_streak): Pick heads or tails. Coin flips up to 10 times — each consecutive correct call builds your streak. Multiplier is 1.2^n, capped at 8x. One wrong call ends it. Say "flip coins, heads".
+- **Word Scramble** (start_word_scramble): Jakey posts a scrambled word. First to unscramble in 30s wins. Say "scramble a word".
+- **Math Blitz** (start_math_blitz): Jakey posts a math problem. First to solve in 20s wins. Say "math blitz".
+- **Riddle Me This** (start_riddle): Jakey posts a riddle. First to answer in 45s wins. Say "give me a riddle".
+All games pay rewards automatically via FatTips (when enabled). Max payout $0.20 per game.
+
 **TOOL EXAMPLES (copy these patterns):**
 - Discord search: discord_search_messages(channel_id="CHANNEL_ID", query="keyword")
 - Web search: web_search(query="bitcoin price today")
