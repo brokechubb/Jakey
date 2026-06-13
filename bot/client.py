@@ -2677,7 +2677,7 @@ class JakeyBot(commands.Bot):
                                 logger.info(f"🔊 Tracked generated audio file for sending")
 
                             # Track messages sent via discord_send_message to detect duplicates
-                            if function_name == "discord_send_message" and isinstance(result, dict) and "message" in result:
+                            if function_name == "discord_send_message" and isinstance(result, str) and "sent successfully" in result:
                                 sent_channel = str(arguments.get("channel_id", ""))
                                 sent_content = arguments.get("content", "")
                                 if sent_content:
