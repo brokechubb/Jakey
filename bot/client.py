@@ -1664,6 +1664,10 @@ class JakeyBot(commands.Bot):
         asyncio.create_task(self._monitor_trivia_timeouts())
         logger.info("Started trivia timeout monitoring task")
 
+        # Start: welcome message poller (fallback for self-bots where on_member_join may not fire)
+        asyncio.create_task(self._welcome_poller())
+        logger.info("Started welcome poller task")
+
         # Initialize message queue integration if enabled
         if self._message_queue_enabled:
             try:
@@ -1700,6 +1704,7 @@ class JakeyBot(commands.Bot):
         # Check BEFORE the self.user filter — system message authors may be User not Member
         if message.type == discord.MessageType.new_member and message.guild:
             from config import WELCOME_CHANNEL_IDS, WELCOME_ENABLED, WELCOME_PROMPT, WELCOME_SERVER_IDS
+            logger.info(f"🎉 System message: new member join detected — {message.author.name} in {message.guild.name}")
             if WELCOME_ENABLED and str(message.guild.id) in WELCOME_SERVER_IDS:
                 member = message.guild.get_member(message.author.id) or message.author
                 logger.info(f"🎉 Detected new member via system message: {member.name} in {message.guild.name}")
@@ -4481,8 +4486,82 @@ class JakeyBot(commands.Bot):
 
         return None
 
+    async def _welcome_poller(self):
+        """Background task that polls for new members and sends welcome messages.
+        Fallback for self-bots where on_member_join and system messages may not fire."""
+        from config import WELCOME_ENABLED, WELCOME_SERVER_IDS, WELCOME_PROMPT
+
+        if not WELCOME_ENABLED:
+            return
+
+        await self.wait_until_ready()
+        # Track last seen member count and welcomed IDs per guild
+        guild_member_state: dict = {}  # guild_id -> {"count": int, "welcomed": set()}
+
+        # Initialize state after a short delay
+        await asyncio.sleep(10)
+        for guild in self.guilds:
+            gid = str(guild.id)
+            if gid in WELCOME_SERVER_IDS:
+                guild_member_state[gid] = {
+                    "count": guild.member_count or 0,
+                    "welcomed": set(),
+                }
+
+        logger.info(f"Welcome poller initialized for {len(guild_member_state)} guild(s)")
+
+        while not self.is_closed():
+            try:
+                await asyncio.sleep(30)
+                for guild in self.guilds:
+                    gid = str(guild.id)
+                    if gid not in WELCOME_SERVER_IDS or gid not in guild_member_state:
+                        continue
+
+                    state = guild_member_state[gid]
+                    current_count = guild.member_count or 0
+
+                    if current_count <= state["count"]:
+                        continue
+
+                    # Member count increased — fetch recent members
+                    logger.info(
+                        f"Welcome poller: {guild.name} member count {state['count']} -> {current_count}"
+                    )
+
+                    try:
+                        # Fetch recent members by querying the guild
+                        # Use after parameter to get members who joined recently
+                        import datetime as _dt
+                        cutoff = _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(seconds=120)
+
+                        async for member in guild.fetch_members(limit=100).flatten():
+                            # Skip already-welcomed and bots
+                            if member.bot or member.id in state["welcomed"]:
+                                continue
+                            # Check if joined recently
+                            if member.joined_at and member.joined_at > cutoff:
+                                logger.info(
+                                    f"🔔 Welcome poller: new member {member.name} in {guild.name}"
+                                )
+                                state["welcomed"].add(member.id)
+                                # Prune welcomed set to prevent unbounded growth
+                                if len(state["welcomed"]) > 200:
+                                    state["welcomed"] = set(list(state["welcomed"])[-100:])
+                                await self._send_welcome_for_member(member, WELCOME_PROMPT)
+                    except Exception as e:
+                        logger.warning(f"Welcome poller error fetching members for {guild.name}: {e}")
+
+                    state["count"] = current_count
+
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                logger.error(f"Welcome poller unexpected error: {e}")
+
     async def on_member_join(self, member):
         """Handle new member joining a server - delegates to shared welcome logic."""
+        logger.info(f"🔔 on_member_join fired: {member.name} joined {member.guild.name}")
         from config import WELCOME_ENABLED, WELCOME_SERVER_IDS
 
         if not WELCOME_ENABLED:
