@@ -151,12 +151,12 @@ TRIVIA_SESSION_WINNER_TIP_TOKEN = os.getenv(
 
 # Mini-Game Reward Configuration (all amounts in USD, very small)
 GAME_TIP_ENABLED = os.getenv("GAME_TIP_ENABLED", "false").lower() == "true"
-GAME_TIP_BASE_AMOUNT = float(os.getenv("GAME_TIP_BASE_AMOUNT") or "0.01")  # Base reward per win
+GAME_TIP_BASE_AMOUNT = float(os.getenv("GAME_TIP_BASE_AMOUNT") or "0.05")  # Base reward per win
 GAME_TIP_MAX_AMOUNT = float(os.getenv("GAME_TIP_MAX_AMOUNT") or "0.20")  # Hard cap after multipliers
 GAME_TIP_TOKEN = os.getenv("GAME_TIP_TOKEN", "SOL")
 # Per-game flat rewards (override base for interactive games)
-GAME_TIP_SCRAMBLE = float(os.getenv("GAME_TIP_SCRAMBLE") or "0.01")
-GAME_TIP_MATH = float(os.getenv("GAME_TIP_MATH") or "0.01")
+GAME_TIP_SCRAMBLE = float(os.getenv("GAME_TIP_SCRAMBLE") or "0.05")
+GAME_TIP_MATH = float(os.getenv("GAME_TIP_MATH") or "0.05")
 GAME_TIP_RIDDLE = float(os.getenv("GAME_TIP_RIDDLE") or "0.02")  # Harder, slightly more
 
 # Airdrop Configuration
