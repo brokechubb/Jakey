@@ -9,7 +9,7 @@ load_dotenv()
 DISCORD_TOKEN = os.getenv("DISCORD_TOKEN")
 # DEPRECATED: Use OPENROUTER_DEFAULT_MODEL instead
 # DEFAULT_MODEL kept for backward compatibility but should not be used
-DEFAULT_MODEL = os.getenv("DEFAULT_MODEL", "gpt-oss-120b")
+DEFAULT_MODEL = os.getenv("DEFAULT_MODEL", "mistral-large-2512")
 
 # OpenRouter API Configuration (Primary Provider)
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
@@ -27,18 +27,19 @@ OPENROUTER_APP_NAME = os.getenv("OPENROUTER_APP_NAME", "Jakey")
 # =============================================================================
 # OpenAI-Compatible API Configuration (Default Provider)
 # =============================================================================
-# This is the primary provider, using a local OpenAI-compatible endpoint.
-# Supports LocalAI, Ollama, vLLM, text-generation-webui, LM Studio, etc.
+# Primary provider — currently configured for Mistral API direct access.
+# Also supports LocalAI, Ollama, vLLM, text-generation-webui, LM Studio, etc.
+# Just change OPENAI_COMPAT_API_URL to point to any OpenAI-compatible endpoint.
 
 OPENAI_COMPAT_ENABLED = os.getenv("OPENAI_COMPAT_ENABLED", "true").lower() == "true"
 OPENAI_COMPAT_API_URL = os.getenv(
-    "OPENAI_COMPAT_API_URL", "http://localhost:8317/v1/chat/completions"
+    "OPENAI_COMPAT_API_URL", "https://api.mistral.ai/v1/chat/completions"
 )
 OPENAI_COMPAT_MODELS_URL = os.getenv(
-    "OPENAI_COMPAT_MODELS_URL", "http://localhost:8317/v1/models"
+    "OPENAI_COMPAT_MODELS_URL", "https://api.mistral.ai/v1/models"
 )
-OPENAI_COMPAT_API_KEY = os.getenv("OPENAI_COMPAT_API_KEY", "sk-free-china-ai-1234")
-OPENAI_COMPAT_DEFAULT_MODEL = os.getenv("OPENAI_COMPAT_DEFAULT_MODEL", "qwen3-coder")
+OPENAI_COMPAT_API_KEY = os.getenv("OPENAI_COMPAT_API_KEY", "")
+OPENAI_COMPAT_DEFAULT_MODEL = os.getenv("OPENAI_COMPAT_DEFAULT_MODEL", "mistral-large-2512")
 OPENAI_COMPAT_TIMEOUT = int(os.getenv("OPENAI_COMPAT_TIMEOUT", "60"))
 
 # =============================================================================
@@ -46,20 +47,20 @@ OPENAI_COMPAT_TIMEOUT = int(os.getenv("OPENAI_COMPAT_TIMEOUT", "60"))
 # =============================================================================
 
 # Primary model for all operations
-PRIMARY_MODEL = "gpt-oss-120b"
+PRIMARY_MODEL = "mistral-large-2512"
 
 # Fallback models tried in order if primary fails (also used for function calling)
 FALLBACK_MODELS = [
+    "mistralai/mistral-small-2603",
     "deepseek/deepseek-v4-flash:free",
-    "nvidia/nemotron-nano-9b-v2:free",
     "google/gemma-4-26b-a4b-it:free",
 ]
 
 # Models for %models command display
 RECOMMENDED_MODELS = [
-    ("mistral-medium-3", "Unfiltered, very few guardrails"),
-    ("gpt-oss-120b", "120B MoE - Native function calling"),
-    ("kimi-k2-instruckt", "Works ok."),
+    ("mistral-large-2512", "Primary — Mistral Large 3, 262K context, $0.50/$1.50"),
+    ("mistral-small-2603", "Budget — Mistral Small 4, fast & cheap, $0.15/$0.60"),
+    ("mistral-large-2411", "Legacy Mistral Large — use 2512 instead"),
 ]
 
 # Models where we should try to disable reasoning (they return empty content otherwise)
@@ -83,6 +84,9 @@ MANDATORY_REASONING_MODELS = [
 # name is translated through this map. Unknown names fall back to
 # OPENROUTER_DEFAULT_MODEL.
 MODEL_NAME_MAP = {
+    "mistral-large-2512": "mistralai/mistral-large-2512",
+    "mistral-small-2603": "mistralai/mistral-small-2603",
+    "mistral-large": "mistralai/mistral-large-2512",
     "rnj-1": "deepseek/deepseek-v4-flash:free",
     "deepseek-v4-flash": "deepseek/deepseek-v4-flash:free",
     "gpt-oss-120b": "openai/gpt-oss-120b:free",
