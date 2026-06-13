@@ -3195,6 +3195,14 @@ class ToolManager:
         if tool_name not in self.tools:
             return f"Unknown tool: {tool_name}"
 
+        # Block rain/airdrop from non-admin users
+        if tool_name in ("fattips_create_rain", "fattips_create_airdrop"):
+            from config import ADMIN_USER_IDS
+            admin_ids = [aid.strip() for aid in ADMIN_USER_IDS.split(",") if aid.strip()]
+            if user_id not in admin_ids:
+                logger.warning(f"Blocked {tool_name} from non-admin user {user_id}")
+                return "\u274c Rain and airdrops are admin-only. Nice try though."
+
         # Handle parameter mapping for backward compatibility
         mapped_arguments = arguments.copy()
         if tool_name == "remember_user_info":
