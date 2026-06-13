@@ -2503,6 +2503,7 @@ class JakeyBot(commands.Bot):
             generated_image_urls = []  # Track image URLs to ensure they're in the response
             generated_audio_files = []  # Track (path, text) for audio files to send
             discord_sent_via_tool = []  # Track (channel_id, content) sent by discord_send_message tool
+            game_tools_used = False  # Track if any game tools posted directly to channel
             if "choices" in response and len(response["choices"]) > 0:
                 ai_message = response["choices"][0]["message"]
                 content = ai_message.get("content", "")
@@ -2768,6 +2769,11 @@ class JakeyBot(commands.Bot):
                                 if sent_content:
                                     discord_sent_via_tool.append((sent_channel, sent_content))
                                     logger.info(f"📨 Tracked discord_send_message to channel {sent_channel}")
+
+                            # Track game tools that post directly to the channel
+                            if function_name in ("start_word_scramble", "start_math_blitz", "start_riddle", "play_slots", "play_limbo", "play_coin_flip_streak"):
+                                game_tools_used = True
+                                logger.info(f"🎮 Game tool {function_name} posted to channel directly")
 
                             # Add tool response with size limiting to prevent context overflow
                             result_str = str(result)
@@ -3234,6 +3240,15 @@ class JakeyBot(commands.Bot):
                     )
                     ai_response = ""
                     tool_sent_suppressed = True
+
+            # Suppress follow-up text when game tools posted directly to the channel.
+            # The game tool IS the response — any AI-generated text is a duplicate.
+            if game_tools_used and ai_response and not tool_sent_suppressed:
+                logger.info(
+                    "🚫 Suppressing follow-up — game tools already posted to channel"
+                )
+                ai_response = ""
+                tool_sent_suppressed = True
 
             # Strip generated image URLs from response text
             # They'll be downloaded and sent as file attachments instead
