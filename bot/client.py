@@ -1159,30 +1159,25 @@ class JakeyBot(commands.Bot):
     def _filter_tools_for_message(self, all_tools: list, message_content: str) -> list:
         """
         Return only the tools relevant to this message to reduce context size.
-        Always includes a core set; adds domain-specific tools based on keywords.
-        Reduces the 55-tool (~6500 token) payload to ~15-20 tools per request.
+        Always includes a core set of ~13 tools; adds domain-specific tools based
+        on keywords. Reduces the 57-tool (~7400 token) payload to 13-30 tools per request.
         """
         msg = message_content.lower()
 
-        # Core tools always included — needed for any response
-        # These are essential tools that should ALWAYS be available
+        # Core tools always included — needed for any response.
+        # Trimmed from 24 → 13 to reduce per-request token overhead for
+        # rate-limited APIs (Mistral: 250K TPM, 0.07 RPS).
+        # Domain-specific tools added via keyword matching below.
         ALWAYS_INCLUDE = {
-        "web_search", "get_current_time", "calculate",
-        "remember_user_info", "search_user_memory",
-        # Games - essential for server engagement
-        "play_trivia", "start_trivia_session", "generate_keno_numbers",
-        # FatTips - frequently needed for tipping/rain
-        "fattips_get_balance", "fattips_send_tip", "fattips_create_rain",
-        "fattips_get_wallet", "fattips_list_airdrops",
-        # Images - commonly used
-        "generate_image", "analyze_image",
-        # Audio - Jakey uses TTS frequently
-        "generate_audio",
-        # Discord basics
-        "discord_get_user_info", "discord_send_message", "discord_send_dm",
-        "discord_read_channel", "discord_search_messages",
-        # Discord moderation - always available so AI has correct schema
-        "discord_timeout_user", "discord_remove_timeout",
+            # Essential core
+            "web_search", "get_current_time", "calculate",
+            "remember_user_info", "search_user_memory",
+            # Discord basics (always needed for context-aware replies)
+            "discord_read_channel", "discord_search_messages",
+            "discord_send_message", "discord_send_dm",
+            # Frequently used in everyday chat
+            "get_crypto_price", "get_stock_price",
+            "company_research", "crawling",
         }
 
         # Keyword → tool names to add
@@ -1209,13 +1204,16 @@ class JakeyBot(commands.Bot):
               "altcoin", "defi", "nft", "gas", "gwei", "fees", "ticker",
               "binance", "coinbase", "kraken", "uniswap", "trading"],
              {"get_crypto_price", "get_stock_price"}),
-            # Images
+            # Images / Audio generation
             (["image", "picture", "photo", "draw", "generate", "create", "make", "show",
               "look", "analyze", "what is this",
               "paint", "sketch", "render", "art", "artwork", "illustration", "design",
               "visualize", "vision", "see", "pic", "img", "selfie", "screenshot",
-              "what's in", "describe this", "avatar", "banner", "wallpaper"],
-             {"generate_image", "analyze_image"}),
+              "what's in", "describe this", "avatar", "banner", "wallpaper",
+              # Audio / TTS triggers
+              "audio", "tts", "speak", "speech", "say", "voice", "talk",
+              "pronounce", "read aloud", "read out", "sound"],
+             {"generate_image", "analyze_image", "generate_audio"}),
             # Reminders
             (["remind", "reminder", "alarm", "timer", "alert", "notify", "schedule",
               "don't forget", "dont forget", "remember to", "ping me", "tell me later",
@@ -2366,7 +2364,7 @@ class JakeyBot(commands.Bot):
                 messages=valid_messages,
                 model=self.current_model,
                 temperature=TEMPERATURE,
-                max_tokens=500,  # ~200 words max for standard responses
+                max_tokens=800,  # ~300 words — avoids mid-sentence cutoffs with Mistral
                 tools=available_tools,
                 tool_choice="auto" if available_tools else "none",
                 # Anti-repetition parameters (frequency/presence penalty are
