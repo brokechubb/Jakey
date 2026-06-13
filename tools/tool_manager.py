@@ -3306,9 +3306,9 @@ class ToolManager:
                 if not categories:
                     return "❌ No trivia categories available. An admin should run `%seedtrivia` first to populate the database."
 
-                # Pick a random category that has questions
+                # Pick a random category that has enough questions for variety
                 categories_with_questions = [
-                    c for c in categories if c["question_count"] > 0
+                    c for c in categories if c["question_count"] >= 50
                 ]
                 if not categories_with_questions:
                     return "❌ No trivia questions available. An admin should run `%seedtrivia` first."
