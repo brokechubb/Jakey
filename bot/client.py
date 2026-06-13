@@ -2882,15 +2882,6 @@ class JakeyBot(commands.Bot):
                             ai_response = extract_content_str(content)
                             tool_calls = ai_message.get("tool_calls", [])
 
-                            # When discord_send_message already sent the response,
-                            # suppress follow-up commentary to prevent double-posting.
-                            # The tool-sent message IS the response.
-                            if sent_message_this_round and not tool_calls and ai_response:
-                                logger.info(
-                                    "🚫 Suppressing follow-up text — discord_send_message already sent the response"
-                                )
-                                ai_response = ""
-
                             # Check for text-based tool calls again (defensive)
                             # When tool_choice='none', still extract but strip send-loop tools.
                             # generate_audio uploads a file (not a chat message) so it's safe to allow.
@@ -3148,6 +3139,16 @@ class JakeyBot(commands.Bot):
                         ai_response = ""
                         tool_sent_suppressed = True
                         break
+
+                # When discord_send_message was used, suppress any remaining
+                # follow-up text that wasn't caught by the content match above.
+                # The tool-sent message IS the response — no follow-up needed.
+                if not tool_sent_suppressed and ai_response:
+                    logger.info(
+                        "🚫 Suppressing follow-up — discord_send_message already sent the response"
+                    )
+                    ai_response = ""
+                    tool_sent_suppressed = True
 
             # Strip generated image URLs from response text
             # They'll be downloaded and sent as file attachments instead

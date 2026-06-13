@@ -1630,12 +1630,7 @@ class ToolManager:
     def remember_user_info(
         self, user_id: str, information_type: str, information: str
     ) -> str:
-        """Remember important information about a user with rate limiting"""
-        if not self._check_rate_limit("remember_user_info", user_id):
-            return (
-                "Rate limit exceeded. Please wait before remembering more information."
-            )
-
+        """Remember important information about a user"""
         try:
             from data.database import db
             db.add_memory(user_id, information_type, information)
@@ -1644,10 +1639,7 @@ class ToolManager:
             return f"Error remembering information: {str(e)}"
 
     def search_user_memory(self, user_id: str, query: str = "") -> str:
-        """Search user memories with rate limiting - Uses SQLite as single source"""
-        if not self._check_rate_limit("search_user_memory", user_id):
-            return "Rate limit exceeded. Please wait before searching memories."
-
+        """Search user memories - Uses SQLite as single source"""
         # Import asyncio here to avoid issues
         import asyncio
         import concurrent.futures
