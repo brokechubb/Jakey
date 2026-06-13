@@ -1251,8 +1251,13 @@ class JakeyBot(commands.Bot):
               "bet", "betting", "wager", "odds", "roll", "dice", "spin", "slots",
               "lottery", "lotto", "pick", "numbers", "jackpot", "pot", "winnings",
               "winner", "lose", "lost", "won", "round", "next question",
-              "challenge", "duel", "compete", "points", "score", "leaderboard"],
-             {"generate_keno_numbers", "play_trivia", "start_trivia_session"}),
+              "challenge", "duel", "compete", "points", "score", "leaderboard",
+              "slot machine", "reel", "limbo", "crash", "coin flip", "heads",
+              "tails", "streak", "scramble", "unscramble", "word game",
+              "math", "solve", "riddle", "puzzle", "brain teaser"],
+             {"generate_keno_numbers", "play_trivia", "start_trivia_session",
+              "play_slots", "play_limbo", "play_coin_flip_streak",
+              "start_word_scramble", "start_math_blitz", "start_riddle"}),
             # Legacy tip.cc
             (["tip.cc", "tipcc", "bonus", "airdrop",
               "free coins", "faucet", "claim", "giveaway", "give away", "drop"],
@@ -1863,6 +1868,86 @@ class JakeyBot(commands.Bot):
                         return
                     except Exception as e:
                         logger.error(f"Error checking trivia answer: {e}")
+
+        # MINI-GAME ANSWER CHECKING (word scramble, math blitz, riddle)
+        if (
+            hasattr(self.tool_manager, "mini_games")
+            and not message.author.bot
+            and hasattr(message, "channel")
+        ):
+            mg = self.tool_manager.mini_games
+            channel_id = str(message.channel.id)
+            if mg.has_active_game(channel_id):
+                user_answer = message.content.strip()
+                if user_answer and not user_answer.startswith(
+                    self.command_prefix or "%"
+                ):
+                    try:
+                        is_correct, correct_answer, game_type = mg.check_answer(
+                            channel_id, user_answer
+                        )
+
+                        if is_correct:
+                            response = (
+                                f"\U0001f389 **Correct!** {message.author.mention} got it!\n"
+                                f"**Answer:** {correct_answer}\n"
+                            )
+
+                            # Send reward
+                            try:
+                                from config import (
+                                    GAME_TIP_ENABLED, GAME_TIP_SCRAMBLE,
+                                    GAME_TIP_MATH, GAME_TIP_RIDDLE,
+                                    GAME_TIP_TOKEN, FATTIPS_ENABLED,
+                                    FATTIPS_JAKEY_DISCORD_ID,
+                                )
+                                if (GAME_TIP_ENABLED and FATTIPS_ENABLED and FATTIPS_JAKEY_DISCORD_ID):
+                                    reward_map = {
+                                        "word_scramble": GAME_TIP_SCRAMBLE,
+                                        "math_blitz": GAME_TIP_MATH,
+                                        "riddle": GAME_TIP_RIDDLE,
+                                    }
+                                    amount = reward_map.get(game_type, GAME_TIP_SCRAMBLE)
+                                    from utils.fattips_manager import get_fattips_manager
+                                    manager = get_fattips_manager()
+                                    tip_result = await manager.send_tip(
+                                        FATTIPS_JAKEY_DISCORD_ID,
+                                        str(message.author.id),
+                                        amount,
+                                        GAME_TIP_TOKEN,
+                                        "usd",
+                                    )
+                                    if "error" not in tip_result:
+                                        token_amt = tip_result.get("amountToken", amount)
+                                        response += (
+                                            f"\U0001f4b8 **Tip sent:** {token_amt:.4f} {GAME_TIP_TOKEN} "
+                                            f"(~${amount:.3f})"
+                                        )
+                                    else:
+                                        logger.warning(f"Game reward tip failed: {tip_result.get('error')}")
+                            except Exception as tip_error:
+                                logger.error(f"Error sending game reward: {tip_error}")
+
+                            await message.channel.send(response)
+                            return
+
+                        elif is_correct is False and correct_answer and game_type:
+                            # Timed out — game already cleared
+                            labels = {
+                                "word_scramble": "Word Scramble",
+                                "math_blitz": "Math Blitz",
+                                "riddle": "Riddle",
+                            }
+                            await message.channel.send(
+                                f"\u23f0 **Time's up!** ({labels.get(game_type, 'Game')})\n"
+                                f"The answer was: **{correct_answer}**\n"
+                                f"Better luck next time!"
+                            )
+                            return
+                        # Wrong answer — silently let them keep guessing
+                        return
+                    except Exception as e:
+                        logger.error(f"Error checking mini-game answer: {e}")
 
         # MESSAGE QUEUE PROCESSING - Use queue if available and enabled
         if (

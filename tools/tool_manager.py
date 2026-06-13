@@ -70,6 +70,13 @@ class ToolManager:
             # Trivia tools
             "play_trivia": self.play_trivia,
             "start_trivia_session": self.start_trivia_session,
+            # Mini-games
+            "play_slots": self.play_slots,
+            "play_limbo": self.play_limbo,
+            "play_coin_flip_streak": self.play_coin_flip_streak,
+            "start_word_scramble": self.start_word_scramble,
+            "start_math_blitz": self.start_math_blitz,
+            "start_riddle": self.start_riddle,
             # Discord tools
             "discord_get_user_info": self.discord_get_user_info,
             "discord_list_guilds": self.discord_list_guilds,
@@ -186,6 +193,13 @@ class ToolManager:
             "search_user_memory": 0.1,  # 0.1 seconds between calls
             # Trivia tool rate limits
             "play_trivia": 3.0,  # 3 seconds between calls
+            # Mini-games rate limits
+            "play_slots": 2.0,
+            "play_limbo": 2.0,
+            "play_coin_flip_streak": 2.0,
+            "start_word_scramble": 3.0,
+            "start_math_blitz": 3.0,
+            "start_riddle": 3.0,
             # Discord tool rate limits
             "discord_get_user_info": 1.0,
             "discord_list_guilds": 1.0,
@@ -216,6 +230,10 @@ class ToolManager:
         from collections import deque
         self._trivia_recent: dict = {}
         self._trivia_recent_max = 200  # How many recent questions to track per channel
+
+        # Mini-games system
+        from utils.mini_games import MiniGameManager
+        self.mini_games = MiniGameManager()
 
     def _check_dm_restriction(self, tool_name: str) -> Optional[str]:
         """Check if tool is restricted in DM context"""
@@ -1194,6 +1212,117 @@ class ToolManager:
                                 "type": "integer",
                                 "description": "Optional difficulty level for all questions (1=easy, 2=medium, 3=hard). Defaults to mixed difficulty.",
                                 "enum": [1, 2, 3],
+                            },
+                        },
+                        "required": ["channel_id"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "play_slots",
+                    "description": "Spin the slot machine! Instant game — 3 reels with emoji symbols. Match 3 for a jackpot, match 2 for a small win. Crypto reward based on match quality.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "channel_id": {
+                                "type": "string",
+                                "description": "Discord channel ID to post the slot result",
+                            },
+                        },
+                        "required": ["channel_id"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "play_limbo",
+                    "description": "Limbo game! Pick a target multiplier (1.01x to 10x). A random crash point is generated. If crash >= your target, you win at your target multiplier. Higher target = higher reward but lower chance. Crypto reward on win.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "channel_id": {
+                                "type": "string",
+                                "description": "Discord channel ID to post the result",
+                            },
+                            "target_multiplier": {
+                                "type": "number",
+                                "description": "Target multiplier to cash out at (1.01 to 10.0). Higher = riskier. Default 2.0.",
+                            },
+                        },
+                        "required": ["channel_id"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "play_coin_flip_streak",
+                    "description": "Coin flip streak game! Pick heads or tails. The coin flips up to 10 times — each consecutive correct call builds your streak and multiplier (1.2x per flip, max 8x). One wrong call ends the streak. Crypto reward based on streak length.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "channel_id": {
+                                "type": "string",
+                                "description": "Discord channel ID to post the result",
+                            },
+                            "choice": {
+                                "type": "string",
+                                "enum": ["heads", "tails"],
+                                "description": "Your call for all flips in the streak",
+                            },
+                        },
+                        "required": ["channel_id", "choice"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "start_word_scramble",
+                    "description": "Word scramble game! Jakey scrambles a word and posts it. First person to unscramble it in chat within 30 seconds wins a crypto reward.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "channel_id": {
+                                "type": "string",
+                                "description": "Discord channel ID to post the scrambled word",
+                            },
+                        },
+                        "required": ["channel_id"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "start_math_blitz",
+                    "description": "Math blitz game! Jakey posts a math problem. First person to answer correctly in chat within 20 seconds wins a crypto reward.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "channel_id": {
+                                "type": "string",
+                                "description": "Discord channel ID to post the math problem",
+                            },
+                        },
+                        "required": ["channel_id"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "start_riddle",
+                    "description": "Riddle game! Jakey posts a riddle. First person to answer correctly in chat within 45 seconds wins a crypto reward. Harder than trivia — bigger reward.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "channel_id": {
+                                "type": "string",
+                                "description": "Discord channel ID to post the riddle",
                             },
                         },
                         "required": ["channel_id"],
@@ -3108,6 +3237,8 @@ class ToolManager:
             and "user_id" not in mapped_arguments
         ):
             mapped_arguments["user_id"] = user_id
+        elif tool_name in ("play_slots", "play_limbo", "play_coin_flip_streak"):
+            mapped_arguments["user_id"] = user_id
 
         try:
             tool_func = self.tools[tool_name]
@@ -3130,6 +3261,13 @@ class ToolManager:
                 "fattips_get_swap_quote",
                 "fattips_execute_swap",
                 "fattips_get_leaderboard",
+                # Mini-games
+                "play_slots",
+                "play_limbo",
+                "play_coin_flip_streak",
+                "start_word_scramble",
+                "start_math_blitz",
+                "start_riddle",
             ]
 
             # Handle async tools directly
@@ -3229,6 +3367,226 @@ class ToolManager:
         response += "\n*Numbers in brackets are your picks!*"
 
         return response
+
+    # ==================== Mini-Games ====================
+
+    async def _send_game_reward(self, user_id: str, channel_id: str, multiplier: float) -> str:
+        """Send a FatTips reward for instant games. Returns announcement string or empty."""
+        if not user_id:
+            return ""
+        try:
+            from config import (
+                GAME_TIP_ENABLED, GAME_TIP_BASE_AMOUNT, GAME_TIP_MAX_AMOUNT,
+                GAME_TIP_TOKEN, FATTIPS_ENABLED, FATTIPS_JAKEY_DISCORD_ID,
+            )
+            if not (GAME_TIP_ENABLED and FATTIPS_ENABLED and FATTIPS_JAKEY_DISCORD_ID):
+                return ""
+
+            amount = min(GAME_TIP_BASE_AMOUNT * multiplier, GAME_TIP_MAX_AMOUNT)
+            if amount < 0.001:
+                return ""
+
+            from utils.fattips_manager import get_fattips_manager
+            manager = get_fattips_manager()
+            tip_result = await manager.send_tip(
+                FATTIPS_JAKEY_DISCORD_ID, user_id, amount, GAME_TIP_TOKEN, "usd"
+            )
+            if "error" not in tip_result:
+                token_amt = tip_result.get("amountToken", amount)
+                return (
+                    f"\U0001f4b8 <@{user_id}> won **{token_amt:.4f} {GAME_TIP_TOKEN}** "
+                    f"(~${amount:.3f})!"
+                )
+            else:
+                logger.warning(f"Game reward tip failed: {tip_result.get('error')}")
+        except Exception as e:
+            logger.error(f"Error sending game reward: {e}")
+        return ""
+
+    async def play_slots(self, channel_id: str, user_id: str = "") -> str:
+        """Spin the slot machine and post results to channel."""
+        if not self._check_rate_limit("play_slots"):
+            return "\u23f0 Rate limit exceeded. Wait a moment before spinning again."
+
+        result = self.mini_games.play_slots()
+        reels = result["reels"]
+        reel_str = " | ".join(reels)
+
+        if result["jackpot"]:
+            msg = (
+                f"\U0001f3b0 **LUCKY SLOTS** \U0001f3b0\n\n"
+                f"{reel_str}\n\n"
+                f"\U0001f389 **JACKPOT!** Three {reels[0]} in a row!\n"
+                f"\U0001f4b0 **{result['multiplier']}x payout!**"
+            )
+        elif result["multiplier"] > 0:
+            msg = (
+                f"\U0001f3b0 **LUCKY SLOTS** \U0001f3b0\n\n"
+                f"{reel_str}\n\n"
+                f"\u2705 Two matched! **{result['multiplier']}x payout!**"
+            )
+        else:
+            msg = (
+                f"\U0001f3b0 **LUCKY SLOTS** \U0001f3b0\n\n"
+                f"{reel_str}\n\n"
+                f"\U0001f62b No match. Better luck next time!"
+            )
+
+        reward_msg = await self._send_game_reward(
+            user_id, channel_id, result["multiplier"]
+        )
+        if reward_msg:
+            msg += f"\n\n{reward_msg}"
+
+        if self.discord_tools:
+            await self.discord_tools.send_message(channel_id, msg)
+            return "Slots result posted to channel."
+
+        return msg
+
+    async def play_limbo(self, channel_id: str, target_multiplier: float = 2.0, user_id: str = "") -> str:
+        """Limbo game — pick a target, crash point determines win/loss."""
+        if not self._check_rate_limit("play_limbo"):
+            return "\u23f0 Rate limit exceeded. Wait a moment."
+
+        result = self.mini_games.play_limbo(target_multiplier)
+        target = result["target"]
+        crash = result["crash"]
+
+        if result["won"]:
+            msg = (
+                f"\U0001f680 **LIMBO** \U0001f680\n\n"
+                f"\U0001f3af Target: **{target:.2f}x**\n"
+                f"\U0001f4a5 Crash: **{crash:.2f}x**\n\n"
+                f"\u2705 **CASHED OUT!** You survived the crash!\n"
+                f"\U0001f4b0 **{target:.2f}x multiplier!**"
+            )
+        else:
+            msg = (
+                f"\U0001f680 **LIMBO** \U0001f680\n\n"
+                f"\U0001f3af Target: **{target:.2f}x**\n"
+                f"\U0001f4a5 Crash: **{crash:.2f}x**\n\n"
+                f"\U0001f480 **CRASHED!** So close..."
+            )
+
+        if result["won"]:
+            reward_msg = await self._send_game_reward(
+                user_id, channel_id, target
+            )
+            if reward_msg:
+                msg += f"\n\n{reward_msg}"
+
+        if self.discord_tools:
+            await self.discord_tools.send_message(channel_id, msg)
+            return "Limbo result posted to channel."
+
+        return msg
+
+    async def play_coin_flip_streak(self, channel_id: str, choice: str, user_id: str = "") -> str:
+        """Coin flip streak game — consecutive correct calls build multiplier."""
+        if not self._check_rate_limit("play_coin_flip_streak"):
+            return "\u23f0 Rate limit exceeded. Wait a moment."
+
+        result = self.mini_games.play_coin_flip_streak(choice)
+
+        if "error" in result:
+            return result["error"]
+
+        flips_display = " ".join(
+            "\U0001f451" if f == "heads" else "\U0001f3e0" for f in result["flips"]
+        )
+        streak = result["streak"]
+        mult = result["payout_multiplier"]
+
+        if streak == 0:
+            msg = (
+                f"\U0001fa99 **COIN FLIP STREAK** \U0001fa99\n\n"
+                f"Your call: **{choice}**\n"
+                f"Flips: {flips_display}\n\n"
+                f"\U0001f62b First flip wrong! No streak."
+            )
+        else:
+            msg = (
+                f"\U0001fa99 **COIN FLIP STREAK** \U0001fa99\n\n"
+                f"Your call: **{choice}**\n"
+                f"Flips: {flips_display}\n\n"
+                f"\U0001f525 **{streak} flip streak!**\n"
+                f"\U0001f4b0 **{mult}x multiplier!**"
+            )
+
+        if mult > 0:
+            reward_msg = await self._send_game_reward(
+                user_id, channel_id, mult
+            )
+            if reward_msg:
+                msg += f"\n\n{reward_msg}"
+
+        if self.discord_tools:
+            await self.discord_tools.send_message(channel_id, msg)
+            return "Coin flip result posted to channel."
+
+        return msg
+
+    async def start_word_scramble(self, channel_id: str) -> str:
+        """Post a scrambled word for users to unscramble."""
+        if self.mini_games.has_active_game(channel_id):
+            return "\u274c A game is already active in this channel! Wait for it to finish."
+
+        game = self.mini_games.start_word_scramble(channel_id)
+
+        msg = (
+            f"\U0001f9ee **WORD SCRAMBLE** \U0001f9ee\n\n"
+            f"Unscramble this word:\n"
+            f"# `{game['display'].upper()}`\n\n"
+            f"\U0001f4a1 {game['hint']}\n"
+            f"\u23f1\ufe0f **30 seconds** — first to answer wins!"
+        )
+
+        if self.discord_tools:
+            await self.discord_tools.send_message(channel_id, msg)
+            return "Word scramble posted. Waiting for answers."
+
+        return msg
+
+    async def start_math_blitz(self, channel_id: str) -> str:
+        """Post a math problem for users to solve."""
+        if self.mini_games.has_active_game(channel_id):
+            return "\u274c A game is already active in this channel! Wait for it to finish."
+
+        game = self.mini_games.start_math_blitz(channel_id)
+
+        msg = (
+            f"\U0001f9ee **MATH BLITZ** \U0001f9ee\n\n"
+            f"Solve this:\n"
+            f"# `{game['display']} = ?`\n\n"
+            f"\u23f1\ufe0f **20 seconds** — first correct answer wins!"
+        )
+
+        if self.discord_tools:
+            await self.discord_tools.send_message(channel_id, msg)
+            return "Math blitz posted. Waiting for answers."
+
+        return msg
+
+    async def start_riddle(self, channel_id: str) -> str:
+        """Post a riddle for users to solve."""
+        if self.mini_games.has_active_game(channel_id):
+            return "\u274c A game is already active in this channel! Wait for it to finish."
+
+        game = self.mini_games.start_riddle(channel_id)
+
+        msg = (
+            f"\U0001f9d0 **RIDDLE ME THIS** \U0001f9d0\n\n"
+            f"> {game['display']}\n\n"
+            f"\U0001f4a1 {game['hint']}\n"
+            f"\u23f1\ufe0f **45 seconds** — first to answer wins!"
+        )
+
+        if self.discord_tools:
+            await self.discord_tools.send_message(channel_id, msg)
+            return "Riddle posted. Waiting for answers."
+
+        return msg
 
     async def play_trivia(
         self, channel_id: str, category: str = None, difficulty: int = None
