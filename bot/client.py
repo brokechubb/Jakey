@@ -2870,6 +2870,10 @@ class JakeyBot(commands.Bot):
                                 f"has_tool_calls={bool(ai_message.get('tool_calls'))}, "
                                 f"has_reasoning={bool(ai_message.get('reasoning'))}"
                             )
+                            logger.debug(
+                                f"Follow-up ai_response after extract: {repr(extract_content_str(content)[:200])}, "
+                                f"api_tool_calls={bool(ai_message.get('tool_calls'))}"
+                            )
 
                             # Check reasoning
                             if not content and ai_message.get("reasoning"):
@@ -2949,7 +2953,16 @@ class JakeyBot(commands.Bot):
                     f"Extracted content: {bool(ai_response)}"
                 )
 
+            logger.debug(
+                f"Pre re-prompt check: ai_response={repr(ai_response[:200]) if ai_response else 'FALSY'}, "
+                f"tool_calls={bool(tool_calls)}, "
+                f"has_choices_in_response={bool('choices' in response and len(response.get('choices', [])) > 0) if isinstance(response, dict) else False}"
+            )
             if not ai_response:
+                logger.info(
+                    f"Entering re-prompt branch — ai_response is empty/falsy. "
+                    f"This means content from earlier steps was lost or never set."
+                )
                 # If we have reasoning but extraction failed, try one more call to get a final answer
                 # This ensures we don't show "dirty" reasoning and actually "wait till it's over"
                 reasoning_to_use = ""
@@ -3097,7 +3110,13 @@ class JakeyBot(commands.Bot):
                 )
 
             # Sanitize response to remove any leaked tool call syntax
+            ai_response_before_sanitize = ai_response
             ai_response = sanitize_ai_response(ai_response)
+            if ai_response_before_sanitize and not ai_response:
+                logger.warning(
+                    f"sanitize_ai_response emptied the response! "
+                    f"Before (len={len(ai_response_before_sanitize)}): {repr(ai_response_before_sanitize[:200])}"
+                )
 
             # Suppress follow-up text if discord_send_message already sent the same content
             tool_sent_suppressed = False
@@ -3220,7 +3239,31 @@ class JakeyBot(commands.Bot):
             # Send main message(s)
             for i, msg_text in enumerate(messages_to_send):
                 if msg_text.strip():
-                    await message.channel.send(msg_text)
+                    try:
+                        await message.channel.send(msg_text)
+                    except (discord.HTTPException, discord.Forbidden, discord.NotFound) as send_err:
+                        logger.error(
+                            f"Failed to send main message to channel {message.channel.id}: "
+                            f"{type(send_err).__name__}: {send_err}"
+                        )
+                        try:
+                            await message.channel.send(
+                                "💀 **Message failed to send (Discord API error). Try again?**"
+                            )
+                        except Exception:
+                            pass
+                        return
+                    except Exception as send_err:
+                        logger.error(
+                            f"Unexpected error sending main message: {type(send_err).__name__}: {send_err}"
+                        )
+                        try:
+                            await message.channel.send(
+                                "💀 **Message failed to send. Try again?**"
+                            )
+                        except Exception:
+                            pass
+                        return
                     if i < len(messages_to_send) - 1:
                         await asyncio.sleep(0.5)  # Small delay between split messages
 
@@ -3248,7 +3291,18 @@ class JakeyBot(commands.Bot):
                 for followup in followup_parts[:MULTI_ROUND_MAX_FOLLOWUPS]:
                     if followup.strip():
                         await asyncio.sleep(1.0)  # Delay before follow-up
-                        await message.channel.send(followup)
+                        try:
+                            await message.channel.send(followup)
+                        except (discord.HTTPException, discord.Forbidden, discord.NotFound) as send_err:
+                            logger.error(
+                                f"Failed to send follow-up message: {type(send_err).__name__}: {send_err}"
+                            )
+                            break
+                        except Exception as send_err:
+                            logger.error(
+                                f"Unexpected error sending follow-up: {type(send_err).__name__}: {send_err}"
+                            )
+                            break
                         followup_count += 1
                         logger.info(f"Sent follow-up message {followup_count}")
                 if len(followup_parts) > MULTI_ROUND_MAX_FOLLOWUPS:
@@ -3285,6 +3339,12 @@ class JakeyBot(commands.Bot):
             # Silent fail - don't expose automation errors to Discord
             logger.error(f"Error in process_jakey_response: {e}")
             logger.error(f"Full traceback: {traceback.format_exc()}")
+            try:
+                await message.channel.send(
+                    "💀 **Something went wrong processing your message. Try again?**"
+                )
+            except Exception:
+                pass
 
     def _split_long_message(self, text: str, max_length: int = 1990) -> list:
         """Split a long message into multiple parts at natural boundaries."""
