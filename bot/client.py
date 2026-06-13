@@ -2919,6 +2919,20 @@ class JakeyBot(commands.Bot):
                                     f"Follow-up call failed (attempt {attempt + 1}): {error_msg}"
                                 )
 
+                                is_rate_limited = (
+                                    final_response.get("rate_limited")
+                                    or "rate limit" in str(error_msg).lower()
+                                    or error_code == 429
+                                )
+
+                                if is_rate_limited:
+                                    # Rate limited — use longer backoff to let limits reset
+                                    if attempt < max_retries - 1:
+                                        backoff = min(15 * (2 ** attempt), 60)
+                                        logger.info(f"Rate limited, backing off {backoff}s before retry...")
+                                        await asyncio.sleep(backoff)
+                                        continue
+
                                 if error_code and error_code in [500, 502, 503, 504]:
                                     if attempt < max_retries - 1:
                                         await asyncio.sleep(retry_delay)
