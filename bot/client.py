@@ -4584,16 +4584,16 @@ class JakeyBot(commands.Bot):
                         )
 
                     # 3. Fetch the full, fresh member list and diff.
-                    #    discord.py-self's fetch_members() returns a coroutine
-                    #    that resolves to the async iterator (unlike regular
-                    #    discord.py), so await it first, then iterate.
+                    #    discord.py-self 2.7.1: fetch_members() is a coroutine
+                    #    that resolves directly to a list[Member] (not an async
+                    #    iterator like regular discord.py). Handle both shapes.
                     try:
                         import inspect as _inspect
 
                         fetched = guild.fetch_members()
                         if _inspect.isawaitable(fetched):
                             fetched = await fetched
-                        members = [m async for m in fetched]
+                        members = fetched if isinstance(fetched, list) else [m async for m in fetched]
                     except Exception as e:
                         logger.warning(
                             f"Welcome poller: fetch_members failed for {guild.name}: {e}"
