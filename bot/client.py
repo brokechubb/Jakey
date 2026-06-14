@@ -4502,71 +4502,128 @@ class JakeyBot(commands.Bot):
 
     async def _welcome_poller(self):
         """Background task that polls for new members and sends welcome messages.
-        Fallback for self-bots where on_member_join and system messages may not fire."""
+
+        Fallback for self-bots where on_member_join and system messages do not
+        fire reliably. NOTE: the cached ``guild.member_count`` does NOT update
+        for user accounts (no GUILD_MEMBER_ADD dispatch), so we must fetch an
+        accurate count via the REST API (``fetch_guild(with_counts=True)``) and
+        only then fetch the full member list to diff against the known set.
+        """
+        import datetime as _dt
         from config import WELCOME_ENABLED, WELCOME_SERVER_IDS, WELCOME_PROMPT
 
         if not WELCOME_ENABLED:
             return
 
         await self.wait_until_ready()
-        # Track last seen member count and welcomed IDs per guild
-        guild_member_state: dict = {}  # guild_id -> {"count": int, "welcomed": set()}
 
-        # Initialize state after a short delay
-        await asyncio.sleep(10)
+        # Watermark: only welcome members who joined after startup so the
+        # baseline scan never welcomes the entire existing member base.
+        startup = _dt.datetime.now(_dt.timezone.utc)
+
+        # Per-guild state.
+        state: dict = {}  # gid -> {"count": int|None, "known_ids": set|None,
+        #                   "welcomed": set, "last_full": datetime|None}
+
         for guild in self.guilds:
             gid = str(guild.id)
             if gid in WELCOME_SERVER_IDS:
-                guild_member_state[gid] = {
-                    "count": guild.member_count or 0,
+                state[gid] = {
+                    "count": None,
+                    "known_ids": None,
                     "welcomed": set(),
+                    "last_full": None,
                 }
 
-        logger.info(f"Welcome poller initialized for {len(guild_member_state)} guild(s)")
+        logger.info(f"Welcome poller initialized for {len(state)} guild(s)")
 
         while not self.is_closed():
             try:
                 await asyncio.sleep(30)
+                now = _dt.datetime.now(_dt.timezone.utc)
                 for guild in self.guilds:
                     gid = str(guild.id)
-                    if gid not in WELCOME_SERVER_IDS or gid not in guild_member_state:
+                    if gid not in WELCOME_SERVER_IDS or gid not in state:
                         continue
 
-                    state = guild_member_state[gid]
-                    current_count = guild.member_count or 0
+                    st = state[gid]
 
-                    if current_count <= state["count"]:
-                        continue
+                    # 1. Accurate member count via REST. The cached
+                    #    guild.member_count is stale for user accounts.
+                    try:
+                        fresh = await self.fetch_guild(guild.id, with_counts=True)
+                        count = (
+                            getattr(fresh, "approximate_member_count", None)
+                            or fresh.member_count
+                            or guild.member_count
+                            or 0
+                        )
+                    except Exception as e:
+                        logger.debug(
+                            f"Welcome poller: fetch_guild failed for {guild.name}: {e}"
+                        )
+                        count = guild.member_count or 0
 
-                    # Member count increased — fetch recent members
-                    logger.info(
-                        f"Welcome poller: {guild.name} member count {state['count']} -> {current_count}"
+                    # 2. Decide whether to scan. Trigger on count increase,
+                    #    first run, or every 5 minutes as a safety net against
+                    #    stale counts.
+                    need_scan = (
+                        st["known_ids"] is None
+                        or (st["count"] is not None and count > st["count"])
+                        or st["last_full"] is None
+                        or (now - st["last_full"]).total_seconds() >= 300
                     )
 
+                    if not need_scan:
+                        st["count"] = count
+                        continue
+
+                    if st["count"] is not None and count > st["count"]:
+                        logger.info(
+                            f"Welcome poller: {guild.name} count {st['count']} -> {count}"
+                        )
+
+                    # 3. Fetch the full, fresh member list and diff.
                     try:
-                        # Fetch recent members by querying the guild
-                        # Use after parameter to get members who joined recently
-                        import datetime as _dt
-                        cutoff = _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(seconds=120)
-
-                        async for member in guild.fetch_members(limit=100).flatten():
-                            # Skip already-welcomed and bots
-                            if member.bot or member.id in state["welcomed"]:
-                                continue
-                            # Check if joined recently
-                            if member.joined_at and member.joined_at > cutoff:
-                                logger.info(
-                                    f"🔔 Welcome poller: new member {member.name} in {guild.name}"
-                                )
-                                state["welcomed"].add(member.id)
-                                # Prune welcomed set to prevent unbounded growth
-                                if len(state["welcomed"]) > 200:
-                                    state["welcomed"] = set(list(state["welcomed"])[-100:])
-                                await self._send_welcome_for_member(member, WELCOME_PROMPT)
+                        members = await guild.fetch_members().flatten()
                     except Exception as e:
-                        logger.warning(f"Welcome poller error fetching members for {guild.name}: {e}")
+                        logger.warning(
+                            f"Welcome poller: fetch_members failed for {guild.name}: {e}"
+                        )
+                        st["count"] = count
+                        continue
 
-                    state["count"] = current_count
+                    current_ids = {m.id for m in members}
+                    new_members = []
+                    if st["known_ids"] is None:
+                        # Baseline scan: just establish known set, welcome no one.
+                        logger.info(
+                            f"Welcome poller: baseline scan for {guild.name}: "
+                            f"{len(current_ids)} members"
+                        )
+                    else:
+                        for m in members:
+                            if (
+                                m.id in st["known_ids"]
+                                or m.bot
+                                or m.id in st["welcomed"]
+                            ):
+                                continue
+                            if m.joined_at and m.joined_at > startup:
+                                new_members.append(m)
+
+                    st["known_ids"] = current_ids
+                    st["last_full"] = now
+                    st["count"] = count
+
+                    for m in new_members:
+                        st["welcomed"].add(m.id)
+                        if len(st["welcomed"]) > 500:
+                            st["welcomed"] = set(list(st["welcomed"])[-300:])
+                        logger.info(
+                            f"🔔 Welcome poller: new member {m.name} in {guild.name}"
+                        )
+                        await self._send_welcome_for_member(m, WELCOME_PROMPT)
 
             except asyncio.CancelledError:
                 break
