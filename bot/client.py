@@ -2776,7 +2776,16 @@ class JakeyBot(commands.Bot):
                                     logger.info(f"📨 Tracked discord_send_message to channel {sent_channel}")
 
                             # Track game tools that post directly to the channel
-                            if function_name in ("start_word_scramble", "start_math_blitz", "start_riddle", "play_slots", "play_limbo", "play_coin_flip_streak"):
+                            if function_name in (
+                                "start_word_scramble",
+                                "start_math_blitz",
+                                "start_riddle",
+                                "play_slots",
+                                "play_limbo",
+                                "play_coin_flip_streak",
+                                "play_trivia",
+                                "start_trivia_session",
+                            ):
                                 game_tools_used = True
                                 logger.info(f"🎮 Game tool {function_name} posted to channel directly")
 

@@ -3829,6 +3829,14 @@ class ToolManager:
 
         logger.info(f"Started trivia session in channel {channel_id}: {rounds} rounds, category={category}")
 
+        # Post the session started announcement directly to the channel first
+        if self.discord_tools:
+            try:
+                announcement = f"🎯 **Trivia session started!** {rounds} rounds, first question incoming..."
+                await self.discord_tools.send_message(channel_id, announcement)
+            except Exception as e:
+                logger.warning(f"Failed to send trivia session announcement: {e}")
+
         result = await self.play_trivia(channel_id, category, difficulty)
 
         if "successfully" in result.lower() or "🎮" in result:

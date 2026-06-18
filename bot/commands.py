@@ -3005,8 +3005,8 @@ def setup_commands(bot):
             )
 
             # Only send the result if it's an error message or if the trivia wasn't posted via discord_tools
-            # Success messages start with "🎮 Trivia question posted" - don't send those as they're redundant
-            if result and not result.startswith("🎮 Trivia question posted"):
+            # Success messages start with "🎮 Trivia question posted" or contain "posted successfully" - don't send those as they're redundant
+            if result and not (result.startswith("🎮 Trivia question posted") or "successfully" in result.lower()):
                 await ctx.send(result)
 
         except Exception as e:
