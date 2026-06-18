@@ -124,5 +124,33 @@ class TestToolManager(unittest.TestCase):
         }))
         self.assertIn("Error executing", result)
 
+    def test_mini_games_hilo(self):
+        """Test the Hi-Lo mini game"""
+        import asyncio
+        result = asyncio.run(self.tool_manager.play_hilo("123", "higher"))
+        self.assertIsNotNone(result)
+        self.assertIn("HI-LO", result)
+
+    def test_mini_games_rps(self):
+        """Test the RPS mini game"""
+        import asyncio
+        result = asyncio.run(self.tool_manager.play_rps("123", "rock"))
+        self.assertIsNotNone(result)
+        self.assertIn("ROCK-PAPER-SCISSORS", result)
+
+    def test_mini_games_blackjack(self):
+        """Test the Blackjack mini game"""
+        import asyncio
+        result = asyncio.run(self.tool_manager.play_blackjack("123"))
+        self.assertIsNotNone(result)
+        self.assertIn("BLACKJACK DUEL", result)
+
+    def test_mini_games_mines(self):
+        """Test the Mines mini game"""
+        import asyncio
+        result = asyncio.run(self.tool_manager.play_mines("123", "A1 B2 C3", 3))
+        self.assertIsNotNone(result)
+        self.assertIn("MINES", result)
+
 if __name__ == '__main__':
     unittest.main()

@@ -264,3 +264,263 @@ class MiniGameManager:
             return True, correct, game_type
 
         return False, "", game["type"]
+
+    # ─── Instant: Hi-Lo ───────────────────────────────────────────────────
+
+    def play_hilo(self, choice: str) -> dict:
+        """Guess if the next roll (1-100) is higher or lower than the base roll (15-85)."""
+        choice = choice.lower().strip()
+        if choice in ("hi", "higher"):
+            choice_norm = "higher"
+        elif choice in ("lo", "lower"):
+            choice_norm = "lower"
+        else:
+            return {"error": "Invalid choice! Please guess 'higher' (or 'hi') or 'lower' (or 'lo')."}
+
+        base_num = random.randint(15, 85)
+        next_num = random.randint(1, 100)
+        while next_num == base_num:
+            next_num = random.randint(1, 100)
+
+        won = (choice_norm == "higher" and next_num > base_num) or (choice_norm == "lower" and next_num < base_num)
+
+        # Calculate dynamic fair multiplier with a 5% house edge
+        if choice_norm == "higher":
+            prob = (100 - base_num) / 100
+        else:
+            prob = base_num / 100
+
+        multiplier = round(min(5.0, max(1.1, 0.95 / prob)), 2) if won else 0.0
+
+        return {
+            "base_num": base_num,
+            "next_num": next_num,
+            "choice": choice_norm,
+            "won": won,
+            "multiplier": multiplier
+        }
+
+    # ─── Instant: Rock-Paper-Scissors (RPS) ───────────────────────────────────
+
+    def play_rps(self, choice: str) -> dict:
+        """Play Rock-Paper-Scissors against Jakey."""
+        choice = choice.lower().strip()
+        if choice in ("r", "rock"):
+            user_pick = "rock"
+        elif choice in ("p", "paper"):
+            user_pick = "paper"
+        elif choice in ("s", "scissors"):
+            user_pick = "scissors"
+        else:
+            return {"error": "Invalid choice! Please pick rock, paper, or scissors."}
+
+        jakey_pick = random.choice(["rock", "paper", "scissors"])
+        emojis = {"rock": "✊", "paper": "✋", "scissors": "✌️"}
+
+        if user_pick == jakey_pick:
+            result = "draw"
+            multiplier = 0.5  # Return half as consolation
+        elif (
+            (user_pick == "rock" and jakey_pick == "scissors")
+            or (user_pick == "paper" and jakey_pick == "rock")
+            or (user_pick == "scissors" and jakey_pick == "paper")
+        ):
+            result = "win"
+            multiplier = 2.0
+        else:
+            result = "lose"
+            multiplier = 0.0
+
+        return {
+            "user_pick": user_pick,
+            "jakey_pick": jakey_pick,
+            "user_emoji": emojis[user_pick],
+            "jakey_emoji": emojis[jakey_pick],
+            "result": result,
+            "multiplier": multiplier
+        }
+
+    # ─── Instant: Blackjack Duel ──────────────────────────────────────────────
+
+    def play_blackjack(self) -> dict:
+        """Simulate a fast Blackjack hand against Jakey."""
+        suits = ["♠️", "❤️", "♦️", "♣️"]
+        ranks = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"]
+
+        def draw_card():
+            return {"rank": random.choice(ranks), "suit": random.choice(suits)}
+
+        def format_card(card):
+            return f"{card['rank']}{card['suit']}"
+
+        def format_hand(hand):
+            return ", ".join(format_card(c) for c in hand)
+
+        def get_hand_value(hand):
+            value = 0
+            aces = 0
+            for card in hand:
+                if card['rank'] in ('J', 'Q', 'K'):
+                    value += 10
+                elif card['rank'] == 'A':
+                    value += 11
+                    aces += 1
+                else:
+                    value += int(card['rank'])
+            while value > 21 and aces:
+                value -= 10
+                aces -= 1
+            return value
+
+        player_hand = [draw_card(), draw_card()]
+        dealer_hand = [draw_card(), draw_card()]
+
+        player_actions = []
+        dealer_actions = []
+
+        # Player turn (Hit on < 17, Stand on 17+)
+        while True:
+            val = get_hand_value(player_hand)
+            if val >= 17:
+                break
+            card = draw_card()
+            player_hand.append(card)
+            player_actions.append(f"HIT (drew {format_card(card)})")
+
+        player_final = get_hand_value(player_hand)
+
+        # Dealer turn (Hit on < 17, Stand on 17+)
+        # Only plays if player didn't bust
+        if player_final <= 21:
+            while True:
+                val = get_hand_value(dealer_hand)
+                if val >= 17:
+                    break
+                card = draw_card()
+                dealer_hand.append(card)
+                dealer_actions.append(f"HIT (drew {format_card(card)})")
+
+        dealer_final = get_hand_value(dealer_hand)
+
+        # Determine winner
+        is_blackjack = (len(player_hand) == 2 and player_final == 21)
+        dealer_blackjack = (len(dealer_hand) == 2 and dealer_final == 21)
+
+        if player_final > 21:
+            result = "bust"
+            multiplier = 0.0
+        elif dealer_final > 21:
+            result = "win"
+            multiplier = 3.0 if is_blackjack else 2.0
+        elif player_final > dealer_final:
+            result = "win"
+            multiplier = 3.0 if is_blackjack else 2.0
+        elif player_final < dealer_final:
+            result = "lose"
+            multiplier = 0.0
+        else:
+            # push
+            if is_blackjack and not dealer_blackjack:
+                result = "win"
+                multiplier = 3.0
+            elif dealer_blackjack and not is_blackjack:
+                result = "lose"
+                multiplier = 0.0
+            else:
+                result = "push"
+                multiplier = 0.5
+
+        return {
+            "player_initial": format_hand(player_hand[:2]),
+            "dealer_initial": format_hand(dealer_hand[:2]),
+            "player_hand": format_hand(player_hand),
+            "dealer_hand": format_hand(dealer_hand),
+            "player_val": player_final,
+            "dealer_val": dealer_final,
+            "player_actions": player_actions,
+            "dealer_actions": dealer_actions,
+            "result": result,
+            "multiplier": multiplier,
+            "blackjack": is_blackjack
+        }
+
+    # ─── Instant: Mines ───────────────────────────────────────────────────────
+
+    def play_mines(self, mines_count: int, picks_list: list) -> dict:
+        """Play Mines on a 3x3 grid with coordinates A1-C3."""
+        mines_count = max(1, min(8, int(mines_count)))
+        
+        # Valid coordinates
+        valid_cells = ["A1", "A2", "A3", "B1", "B2", "B3", "C1", "C2", "C3"]
+        
+        # Normalize picks
+        picks = []
+        for p in picks_list:
+            p_upper = p.strip().upper()
+            if p_upper in valid_cells and p_upper not in picks:
+                picks.append(p_upper)
+                
+        if not picks:
+            return {"error": "No valid coordinates specified! Use A1-C3 (e.g., A1, B2)."}
+            
+        max_picks = 9 - mines_count
+        if len(picks) > max_picks:
+            picks = picks[:max_picks]
+            
+        # Select mine locations
+        mine_locations = set(random.sample(valid_cells, mines_count))
+        
+        # Check if hit a mine
+        hit_mine = None
+        for p in picks:
+            if p in mine_locations:
+                hit_mine = p
+                break
+                
+        if hit_mine:
+            won = False
+            multiplier = 0.0
+        else:
+            won = True
+            # Compute math comb probability
+            import math
+            n = 9
+            m = mines_count
+            k = len(picks)
+            prob = math.comb(n - m, k) / math.comb(n, k)
+            multiplier = round(0.95 / prob, 2)
+            
+        # Generate grid visual representation
+        # Rows: A, B, C. Cols: 1, 2, 3
+        grid_lines = []
+        grid_lines.append("   1️⃣  2️⃣  3️⃣")
+        row_labels = {"A": "🇦", "B": "🇧", "C": "🇨"}
+        
+        for row in ["A", "B", "C"]:
+            row_str = row_labels[row] + " "
+            for col in ["1", "2", "3"]:
+                cell = f"{row}{col}"
+                if cell in picks:
+                    if cell == hit_mine:
+                        row_str += "💥 " # Hit mine!
+                    else:
+                        row_str += "💎 " # Safe pick!
+                else:
+                    if cell in mine_locations:
+                        # Reveal mines at the end of the game
+                        row_str += "💣 "
+                    else:
+                        row_str += "⬜ " # Safe but unpicked
+            grid_lines.append(row_str)
+            
+        grid_visual = "\n".join(grid_lines)
+        
+        return {
+            "mines_count": mines_count,
+            "picks": picks,
+            "mine_locations": list(mine_locations),
+            "hit_mine": hit_mine,
+            "won": won,
+            "multiplier": multiplier,
+            "grid_visual": grid_visual
+        }

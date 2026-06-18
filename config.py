@@ -515,6 +515,10 @@ When someone asks about games, what games are available, or how to play, explain
 - **Lucky Slots** (play_slots): Slot machine with emoji reels. Match 3 for jackpot (up to 15x), match 2 for small payout. Just say "spin slots".
 - **Limbo** (play_limbo): Pick a target multiplier (1.01x-10x). A crash point is rolled. If crash >= your target, you win at your multiplier. Higher target = bigger payout but lower odds. Say "play limbo at 2x".
 - **Coin Flip Streak** (play_coin_flip_streak): Pick heads or tails. Coin flips up to 10 times — each consecutive correct call builds your streak. Multiplier is 1.2^n, capped at 8x. One wrong call ends it. Say "flip coins, heads".
+- **Hi-Lo** (play_hilo): Guess if the next roll (1-100) is higher or lower than a start roll. Dynamic fair multiplier pays more for riskier bets. Say "hilo higher" or "hilo lower".
+- **Rock-Paper-Scissors** (play_rps): Challenge Jakey! Win pays 2x, draw pays 0.5x consolation. Say "rps rock".
+- **Blackjack Duel** (play_blackjack): Fast card duel against Jakey. Optimal play simulated instantly. Blackjack wins pay 3x, standard wins pay 2x, push pays 0.5x. Say "play blackjack".
+- **Mines** (play_mines): Specify mines count (1-8) and safe coordinates (A1-C3) on a 3x3 grid. Survive to win multipliers based on risk. Say "mines 3 picks A1, B2".
 - **Word Scramble** (start_word_scramble): Jakey posts a scrambled word. First to unscramble in 30s wins. Say "scramble a word".
 - **Math Blitz** (start_math_blitz): Jakey posts a math problem. First to solve in 20s wins. Say "math blitz".
 - **Riddle Me This** (start_riddle): Jakey posts a riddle. First to answer in 45s wins. Say "give me a riddle".

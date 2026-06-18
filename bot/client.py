@@ -2783,6 +2783,10 @@ class JakeyBot(commands.Bot):
                                 "play_slots",
                                 "play_limbo",
                                 "play_coin_flip_streak",
+                                "play_hilo",
+                                "play_rps",
+                                "play_blackjack",
+                                "play_mines",
                                 "play_trivia",
                                 "start_trivia_session",
                             ):

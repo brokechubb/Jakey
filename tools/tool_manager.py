@@ -74,6 +74,10 @@ class ToolManager:
             "play_slots": self.play_slots,
             "play_limbo": self.play_limbo,
             "play_coin_flip_streak": self.play_coin_flip_streak,
+            "play_hilo": self.play_hilo,
+            "play_rps": self.play_rps,
+            "play_blackjack": self.play_blackjack,
+            "play_mines": self.play_mines,
             "start_word_scramble": self.start_word_scramble,
             "start_math_blitz": self.start_math_blitz,
             "start_riddle": self.start_riddle,
@@ -1275,6 +1279,110 @@ class ToolManager:
                             },
                         },
                         "required": ["channel_id", "choice"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "play_hilo",
+                    "description": "Hi-Lo higher or lower game! Guess if the next random roll (1-100) will be higher or lower than a hidden base roll. Dynamic fair multiplier pays out more for riskier bets. Crypto reward on win.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "channel_id": {
+                                "type": "string",
+                                "description": "Discord channel ID to post the result",
+                            },
+                            "choice": {
+                                "type": "string",
+                                "enum": ["higher", "lower", "hi", "lo"],
+                                "description": "Your guess for the next roll",
+                            },
+                            "user_id": {
+                                "type": "string",
+                                "description": "Optional Discord User ID of the player for tipping",
+                            },
+                        },
+                        "required": ["channel_id", "choice"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "play_rps",
+                    "description": "Rock-Paper-Scissors! Face off against Jakey. Win pays 2x multiplier, draw pays 0.5x consolation. Crypto reward on win/draw.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "channel_id": {
+                                "type": "string",
+                                "description": "Discord channel ID to post the result",
+                            },
+                            "choice": {
+                                "type": "string",
+                                "enum": ["rock", "paper", "scissors", "r", "p", "s"],
+                                "description": "Your pick",
+                            },
+                            "user_id": {
+                                "type": "string",
+                                "description": "Optional Discord User ID of the player for tipping",
+                            },
+                        },
+                        "required": ["channel_id", "choice"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "play_blackjack",
+                    "description": "Blackjack card duel against Jakey! Standard rules simulated instantly. Hitting on under 17, standing on 17+. Winning hand pays 2x, push pays 0.5x consolation, Blackjack pays 3x. Crypto reward on win/draw.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "channel_id": {
+                                "type": "string",
+                                "description": "Discord channel ID to post the result",
+                            },
+                            "user_id": {
+                                "type": "string",
+                                "description": "Optional Discord User ID of the player for tipping",
+                            },
+                        },
+                        "required": ["channel_id"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "play_mines",
+                    "description": "Mines guessing game! Pick the number of mines (1-8) and safe coordinates (A1 to C3) on a 3x3 grid. Bigger picks or higher mines yield massive multipliers. Hit a mine and you explode. Crypto reward on success.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "channel_id": {
+                                "type": "string",
+                                "description": "Discord channel ID to post the result",
+                            },
+                            "mines_count": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 8,
+                                "description": "Number of hidden mines (1 to 8). Default is 3.",
+                            },
+                            "picks": {
+                                "type": "string",
+                                "description": "Space- or comma-separated coordinates you want to guess (e.g. 'A1 B2 C3')",
+                            },
+                            "user_id": {
+                                "type": "string",
+                                "description": "Optional Discord User ID of the player for tipping",
+                            },
+                        },
+                        "required": ["channel_id", "picks"],
                     },
                 },
             },
@@ -3532,6 +3640,191 @@ class ToolManager:
         if self.discord_tools:
             await self.discord_tools.send_message(channel_id, msg)
             return "Coin flip result posted to channel."
+
+        return msg
+
+    async def play_hilo(self, channel_id: str, choice: str, user_id: str = "") -> str:
+        """Play Hi-Lo game."""
+        if not self._check_rate_limit("play_hilo"):
+            return "⏰ Rate limit exceeded. Wait a moment."
+
+        result = self.mini_games.play_hilo(choice)
+        if "error" in result:
+            return result["error"]
+
+        base_num = result["base_num"]
+        next_num = result["next_num"]
+        user_choice = result["choice"]
+        mult = result["multiplier"]
+
+        if result["won"]:
+            msg = (
+                f"📈 **HI-LO GAME** 📉\n\n"
+                f"🎲 Starting Number: **{base_num}**\n"
+                f"🔮 Your Guess: **{user_choice.upper()}**\n"
+                f"🎲 Next Roll: **{next_num}**\n\n"
+                f"🎉 **YOU WON!** Correct guess!\n"
+                f"💰 **{mult:.2f}x multiplier!**"
+            )
+        else:
+            msg = (
+                f"📈 **HI-LO GAME** 📉\n\n"
+                f"🎲 Starting Number: **{base_num}**\n"
+                f"🔮 Your Guess: **{user_choice.upper()}**\n"
+                f"🎲 Next Roll: **{next_num}**\n\n"
+                f"❌ **YOU LOST!** Better luck next time."
+            )
+
+        if mult > 0:
+            reward_msg = await self._send_game_reward(user_id, channel_id, mult)
+            if reward_msg:
+                msg += f"\n\n{reward_msg}"
+
+        if self.discord_tools:
+            await self.discord_tools.send_message(channel_id, msg)
+            return "Hi-Lo result posted to channel."
+
+        return msg
+
+    async def play_rps(self, channel_id: str, choice: str, user_id: str = "") -> str:
+        """Play Rock-Paper-Scissors against Jakey."""
+        if not self._check_rate_limit("play_rps"):
+            return "⏰ Rate limit exceeded. Wait a moment."
+
+        result = self.mini_games.play_rps(choice)
+        if "error" in result:
+            return result["error"]
+
+        user_pick = result["user_pick"]
+        jakey_pick = result["jakey_pick"]
+        user_emoji = result["user_emoji"]
+        jakey_emoji = result["jakey_emoji"]
+        res = result["result"]
+        mult = result["multiplier"]
+
+        if res == "win":
+            msg = (
+                f"✊ **ROCK-PAPER-SCISSORS** ✋\n\n"
+                f"🧑 You picked: {user_emoji} **{user_pick.upper()}**\n"
+                f"🤖 Jakey picked: {jakey_emoji} **{jakey_pick.upper()}**\n\n"
+                f"🏆 **YOU WIN!** 2.0x multiplier!"
+            )
+        elif res == "draw":
+            msg = (
+                f"✊ **ROCK-PAPER-SCISSORS** ✋\n\n"
+                f"🧑 You picked: {user_emoji} **{user_pick.upper()}**\n"
+                f"🤖 Jakey picked: {jakey_emoji} **{jakey_pick.upper()}**\n\n"
+                f"🤝 **IT'S A DRAW!** Consolation 0.5x payout!"
+            )
+        else:
+            msg = (
+                f"✊ **ROCK-PAPER-SCISSORS** ✋\n\n"
+                f"🧑 You picked: {user_emoji} **{user_pick.upper()}**\n"
+                f"🤖 Jakey picked: {jakey_emoji} **{jakey_pick.upper()}**\n\n"
+                f"💀 **YOU LOSE!** Better luck next time."
+            )
+
+        if mult > 0:
+            reward_msg = await self._send_game_reward(user_id, channel_id, mult)
+            if reward_msg:
+                msg += f"\n\n{reward_msg}"
+
+        if self.discord_tools:
+            await self.discord_tools.send_message(channel_id, msg)
+            return "RPS result posted to channel."
+
+        return msg
+
+    async def play_blackjack(self, channel_id: str, user_id: str = "") -> str:
+        """Play Blackjack card duel against Jakey."""
+        if not self._check_rate_limit("play_blackjack"):
+            return "⏰ Rate limit exceeded. Wait a moment."
+
+        result = self.mini_games.play_blackjack()
+        res = result["result"]
+        mult = result["multiplier"]
+
+        player_actions_str = ""
+        if result["player_actions"]:
+            player_actions_str = f"Moves: {' ➔ '.join(result['player_actions'])}\n"
+
+        dealer_actions_str = ""
+        if result["dealer_actions"]:
+            dealer_actions_str = f"Moves: {' ➔ '.join(result['dealer_actions'])}\n"
+
+        bj_text = " 🚨 **BLACKJACK!**" if result["blackjack"] else ""
+
+        msg = (
+            f"🃏 **BLACKJACK DUEL** 🃏\n\n"
+            f"🧑 **Your Hand:** {result['player_initial']} ({result['player_val']}){bj_text}\n"
+            f"{player_actions_str}"
+            f"➔ **Final:** {result['player_hand']} ({result['player_val']})\n\n"
+            f"🤖 **Jakey's Hand:** {result['dealer_initial']} ({result['dealer_val']})\n"
+            f"{dealer_actions_str}"
+            f"➔ **Final:** {result['dealer_hand']} ({result['dealer_val']})\n\n"
+        )
+
+        if res == "win":
+            msg += f"🏆 **YOU WIN!** {mult:.1f}x multiplier!"
+        elif res == "bust":
+            msg += "💥 **BUSTED!** You went over 21. You lose!"
+        elif res == "push":
+            msg += f"🤝 **PUSH!** It's a tie. Consolation {mult:.1f}x payout!"
+        else:
+            msg += "💀 **YOU LOSE!** Better luck next time."
+
+        if mult > 0:
+            reward_msg = await self._send_game_reward(user_id, channel_id, mult)
+            if reward_msg:
+                msg += f"\n\n{reward_msg}"
+
+        if self.discord_tools:
+            await self.discord_tools.send_message(channel_id, msg)
+            return "Blackjack result posted to channel."
+
+        return msg
+
+    async def play_mines(self, channel_id: str, picks: str, mines_count: int = 3, user_id: str = "") -> str:
+        """Play Mines guessing game."""
+        if not self._check_rate_limit("play_mines"):
+            return "⏰ Rate limit exceeded. Wait a moment."
+
+        # Parse picks
+        import re
+        picks_list = re.split(r'[,\s]+', picks)
+        picks_list = [p.strip() for p in picks_list if p.strip()]
+
+        result = self.mini_games.play_mines(mines_count, picks_list)
+        if "error" in result:
+            return result["error"]
+
+        mult = result["multiplier"]
+        grid = result["grid_visual"]
+
+        if result["won"]:
+            msg = (
+                f"💣 **MINES (3x3)** 💣\n\n"
+                f"🧱 Mines: **{result['mines_count']}** | 💎 Picks: **{len(result['picks'])}**\n\n"
+                f"{grid}\n\n"
+                f"🎉 **YOU SURVIVED!** Pure skill!\n"
+                f"💰 **{mult:.2f}x multiplier!**"
+            )
+        else:
+            msg = (
+                f"💣 **MINES (3x3)** 💣\n\n"
+                f"🧱 Mines: **{result['mines_count']}** | 💎 Picks: **{len(result['picks'])}**\n\n"
+                f"{grid}\n\n"
+                f"💥 **BOOM!** You hit a mine at **{result['hit_mine']}**!"
+            )
+
+        if mult > 0:
+            reward_msg = await self._send_game_reward(user_id, channel_id, mult)
+            if reward_msg:
+                msg += f"\n\n{reward_msg}"
+
+        if self.discord_tools:
+            await self.discord_tools.send_message(channel_id, msg)
+            return "Mines result posted to channel."
 
         return msg
 
