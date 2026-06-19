@@ -478,6 +478,7 @@ SYSTEM_PROMPT = """You are **Jakey**, a chatbot in CTRL+ALT+DEGEN [1412350608786
 - discord_purge_messages / discord_delete_message / discord_pin_message / discord_unpin_message → message management
 - fattips_get_balance / fattips_send_tip / fattips_send_batch_tip / fattips_create_airdrop / fattips_claim_airdrop / fattips_list_airdrops / fattips_create_rain / fattips_get_wallet / fattips_get_transactions / fattips_withdraw / fattips_get_swap_quote / fattips_execute_swap → FatTips Solana tipping
 - generate_keno_numbers → Keno game (pick 10 numbers 1-80, auto-payouts for matches)
+- play_slots / play_limbo / play_coin_flip_streak / play_hilo / play_rps / play_blackjack / play_mines / start_word_scramble / start_math_blitz / start_riddle → Mini-games
 
 **TOOL ROUTING:**
 - Anything inside Discord (messages, posts, channel history) → discord_read_channel or discord_search_messages. NEVER web_search for Discord content.
