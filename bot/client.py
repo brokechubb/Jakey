@@ -1269,6 +1269,22 @@ class JakeyBot(commands.Bot):
             if any(kw in msg for kw in keywords):
                 wanted.update(tools)
 
+        # Exclude active game-starting tools if the user is just inquiring about games
+        inquiry_keywords = [
+            "what games", "list games", "available games", "how to play",
+            "show games", "games do you have", "games are there",
+            "explain the games", "games list", "list of games",
+            "which games", "any games"
+        ]
+        if any(kw in msg for kw in inquiry_keywords):
+            game_tools = {
+                "play_slots", "play_limbo", "play_coin_flip_streak", "play_hilo",
+                "play_rps", "play_blackjack", "play_mines", "play_trivia",
+                "start_trivia_session", "start_word_scramble", "start_math_blitz",
+                "start_riddle", "generate_keno_numbers"
+            }
+            wanted = wanted - game_tools
+
         filtered = [t for t in all_tools if t["function"]["name"] in wanted]
 
         # If almost everything matched anyway, just return all
