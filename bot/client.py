@@ -140,6 +140,21 @@ JSON_TOOL_CALL_PATTERN = re.compile(
     r'\{[^}]*["\']type["\']\s*:\s*["\']function["\'][^{]*(?:\{[^}]*\})?[^}]*\}',
     re.DOTALL | re.IGNORECASE,
 )
+GAME_TOOL_TRIGGERS = {
+    "play_slots": ["spin slots", "play slots", "slot machine"],
+    "play_limbo": ["play limbo", "limbo game"],
+    "play_coin_flip_streak": ["flip coin", "coin flip", "flip coins"],
+    "play_hilo": ["hilo higher", "hilo lower", "play hilo", "hi lo"],
+    "play_rps": ["rps rock", "rps paper", "rps scissors", "rock paper scissors", "play rps"],
+    "play_blackjack": ["play blackjack", "blackjack duel"],
+    "play_mines": ["play mines", "mines game", "mines 1", "mines 2", "mines 3", "mines 4", "mines 5", "mines 6", "mines 7", "mines 8", "mines picks"],
+    "start_word_scramble": ["scramble a word", "word scramble", "unscramble", "scramble game"],
+    "start_math_blitz": ["math blitz", "math game", "math problem game"],
+    "start_riddle": ["give me a riddle", "riddle me", "riddle game", "tell me a riddle"],
+    "play_trivia": ["trivia question", "play trivia", "ask me a trivia", "give me a trivia"],
+    "start_trivia_session": ["trivia session", "rounds of trivia", "round of trivia", "trivia game", "trivia round"],
+}
+
 END_TOKEN_PATTERN = re.compile(r"</s>\s*$")
 MULTIPLE_NEWLINES_PATTERN = re.compile(r"\n\s*\n\s*\n")
 SPECIAL_TOKEN_PATTERN = re.compile(
@@ -1087,6 +1102,10 @@ class JakeyBot(commands.Bot):
             2.5  # Minimum 2.5 seconds between any responses (increased for stability)
         )
 
+        # Per-channel slow mode tracking to respect Discord's slowmode
+        self._channel_last_send = {}  # channel_id -> last send timestamp
+        self._channel_slowmode_lock = None  # lazy-initialized asyncio.Lock
+
         # Wen command cooldown to prevent loops
         self.wen_cooldown = {}  # message_id -> timestamp
         self.wen_cooldown_duration = 600  # seconds (10 minutes)
@@ -1151,6 +1170,36 @@ class JakeyBot(commands.Bot):
                 self._user_request_counts[user_id] = (
                     self._user_request_counts.get(user_id, 0) + 1
                 )
+
+    async def _safe_send(self, channel, content=None, **kwargs):
+        """Send a message respecting Discord slow mode and global cooldowns.
+
+        Detects channel slowmode_delay and waits if needed before sending.
+        Falls back to direct channel.send() if slowmode metadata isn't available.
+        """
+        channel_id = str(channel.id)
+
+        # Global response cooldown
+        global_wait = self._last_global_response + self._global_response_cooldown - time.time()
+        if global_wait > 0:
+            await asyncio.sleep(global_wait)
+
+        # Per-channel slow mode handling
+        try:
+            slowmode = getattr(channel, "slowmode_delay", 0)
+            if slowmode and slowmode > 0:
+                last_send = self._channel_last_send.get(channel_id, 0)
+                wait_needed = last_send + slowmode - time.time()
+                if wait_needed > 0:
+                    logger.debug(f"Slow mode active ({slowmode}s) in #{getattr(channel, 'name', channel_id)}, waiting {wait_needed:.1f}s")
+                    await asyncio.sleep(wait_needed)
+        except Exception as e:
+            logger.debug(f"Could not check slow mode for channel {channel_id}: {e}")
+
+        result = await channel.send(content, **kwargs)
+        self._channel_last_send[channel_id] = time.time()
+        self._last_global_response = time.time()
+        return result
 
     def _model_supports_tools(self, model_name: Optional[str]) -> bool:
         """Check if a model supports tools — always True (no restrictions)."""
@@ -2724,25 +2773,43 @@ class JakeyBot(commands.Bot):
                                     f"Tool {function_name} missing required params: {missing}, skipping execution"
                                 )
                             else:
-                                # Multi-round: Send status message for slow tools
                                 status_msg = None
-                                if MULTI_ROUND_ENABLED and MULTI_ROUND_STATUS_MESSAGES:
-                                    from config import SLOW_TOOLS
-                                    if function_name in SLOW_TOOLS:
-                                        tool_info = SLOW_TOOLS[function_name]
-                                        try:
-                                            status_msg = await message.channel.send(tool_info["message"])
-                                            logger.info(f"Sent status message for slow tool: {function_name}")
-                                        except Exception as e:
-                                            logger.warning(f"Failed to send status message: {e}")
-                                
-                                # Execute the tool
-                                logger.info(
-                                    f"Executing tool: {function_name} with args: {arguments}"
-                                )
-                                result = await tool_manager.execute_tool(
-                                    function_name, arguments, str(message.author.id)
-                                )
+                                # GUARD: Block unsolicited game tool execution
+                                skip_execution = False
+                                if function_name in GAME_TOOL_TRIGGERS:
+                                    user_msg = message.content.lower()
+                                    triggers = GAME_TOOL_TRIGGERS[function_name]
+                                    if not any(trigger in user_msg for trigger in triggers):
+                                        result = (
+                                            f"⚠️ Skipped {function_name}: User did NOT explicitly request this game. "
+                                            f"Only start games when the user directly asks to play. "
+                                            f"Use discord_send_message to offer games instead of forcing them."
+                                        )
+                                        logger.warning(
+                                            f"🛑 BLOCKED unsolicited game tool: {function_name} | "
+                                            f"User message: {message.content[:150]}"
+                                        )
+                                        skip_execution = True
+
+                                if not skip_execution:
+                                    # Multi-round: Send status message for slow tools
+                                    if MULTI_ROUND_ENABLED and MULTI_ROUND_STATUS_MESSAGES:
+                                        from config import SLOW_TOOLS
+                                        if function_name in SLOW_TOOLS:
+                                            tool_info = SLOW_TOOLS[function_name]
+                                            try:
+                                                status_msg = await message.channel.send(tool_info["message"])
+                                                logger.info(f"Sent status message for slow tool: {function_name}")
+                                            except Exception as e:
+                                                logger.warning(f"Failed to send status message: {e}")
+
+                                    # Execute the tool
+                                    logger.info(
+                                        f"Executing tool: {function_name} with args: {arguments}"
+                                    )
+                                    result = await tool_manager.execute_tool(
+                                        function_name, arguments, str(message.author.id)
+                                    )
                                 
                                 # Multi-round: Delete status message after tool completes
                                 if status_msg:

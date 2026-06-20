@@ -125,7 +125,7 @@ class ToolManager:
         # Initialize Discord tools - will be set later by main.py after bot initialization
         self.discord_tools = None
 
-# Initialize trivia games dictionary at startup for proper answer detection
+        # Initialize trivia games dictionary at startup for proper answer detection
         self._trivia_games = {}  # channel_id -> game_state
         # Track active multi-round trivia sessions
         self._trivia_sessions = {}  # channel_id -> {"total_rounds": int, "rounds_completed": int, "category": str, "scores": {user_id: int}, "round_winners": [str|None]}
@@ -232,11 +232,13 @@ class ToolManager:
         # Track recently asked question IDs per channel to avoid repeats
         # Maps channel_id -> deque of recent question IDs (last 50 per channel)
         from collections import deque
+
         self._trivia_recent: dict = {}
         self._trivia_recent_max = 200  # How many recent questions to track per channel
 
         # Mini-games system
         from utils.mini_games import MiniGameManager
+
         self.mini_games = MiniGameManager()
 
     def _check_dm_restriction(self, tool_name: str) -> Optional[str]:
@@ -1226,7 +1228,7 @@ class ToolManager:
                 "type": "function",
                 "function": {
                     "name": "play_slots",
-                    "description": "Spin the slot machine! Instant game — 3 reels with emoji symbols. Match 3 for a jackpot, match 2 for a small win. Crypto reward based on match quality.",
+                    "description": "Spin the slot machine! Instant game — 3 reels with emoji symbols. Match 3 for a jackpot, match 2 for a small win. Crypto reward based on match quality. 🚨 ONLY use when a user EXPLICITLY asks to play slots/spin (e.g., 'spin slots', 'play slots'). NEVER start this as an unsolicited response to general conversation.",
                     "parameters": {
                         "type": "object",
                         "properties": {
@@ -1243,7 +1245,7 @@ class ToolManager:
                 "type": "function",
                 "function": {
                     "name": "play_limbo",
-                    "description": "Limbo game! Pick a target multiplier (1.01x to 10x). A random crash point is generated. If crash >= your target, you win at your target multiplier. Higher target = higher reward but lower chance. Crypto reward on win.",
+                    "description": "Limbo game! Pick a target multiplier (1.01x to 10x). A random crash point is generated. If crash >= your target, you win at your target multiplier. Higher target = higher reward but lower chance. Crypto reward on win. 🚨 ONLY use when a user EXPLICITLY asks to play limbo (e.g., 'play limbo at 2x', 'let's play limbo'). NEVER start this as an unsolicited response to general conversation.",
                     "parameters": {
                         "type": "object",
                         "properties": {
@@ -1264,7 +1266,7 @@ class ToolManager:
                 "type": "function",
                 "function": {
                     "name": "play_coin_flip_streak",
-                    "description": "Coin flip streak game! Pick heads or tails. The coin flips up to 10 times — each consecutive correct call builds your streak and multiplier (1.2x per flip, max 8x). One wrong call ends the streak. Crypto reward based on streak length.",
+                    "description": "Coin flip streak game! Pick heads or tails. The coin flips up to 10 times — each consecutive correct call builds your streak and multiplier (1.2x per flip, max 8x). One wrong call ends the streak. Crypto reward based on streak length. 🚨 ONLY use when a user EXPLICITLY asks to flip coins (e.g., 'flip coins heads', 'coin flip streak'). NEVER start this as an unsolicited response to general conversation.",
                     "parameters": {
                         "type": "object",
                         "properties": {
@@ -1286,7 +1288,7 @@ class ToolManager:
                 "type": "function",
                 "function": {
                     "name": "play_hilo",
-                    "description": "Hi-Lo higher or lower game! Guess if the next random roll (1-100) will be higher or lower than a hidden base roll. Dynamic fair multiplier pays out more for riskier bets. Crypto reward on win.",
+                    "description": "Hi-Lo higher or lower game! Guess if the next random roll (1-100) will be higher or lower than a hidden base roll. Dynamic fair multiplier pays out more for riskier bets. Crypto reward on win. 🚨 ONLY use when a user EXPLICITLY asks to play hi-lo (e.g., 'hilo higher', 'hilo lower'). NEVER start this as an unsolicited response to general conversation.",
                     "parameters": {
                         "type": "object",
                         "properties": {
@@ -1312,7 +1314,7 @@ class ToolManager:
                 "type": "function",
                 "function": {
                     "name": "play_rps",
-                    "description": "Rock-Paper-Scissors! Face off against Jakey. Win pays 2x multiplier, draw pays 0.5x consolation. Crypto reward on win/draw.",
+                    "description": "Rock-Paper-Scissors! Face off against Jakey. Win pays 2x multiplier, draw pays 0.5x consolation. Crypto reward on win/draw. 🚨 ONLY use when a user EXPLICITLY asks to play RPS (e.g., 'rps rock', 'rock paper scissors'). NEVER start this as an unsolicited response to general conversation.",
                     "parameters": {
                         "type": "object",
                         "properties": {
@@ -1338,7 +1340,7 @@ class ToolManager:
                 "type": "function",
                 "function": {
                     "name": "play_blackjack",
-                    "description": "Blackjack card duel against Jakey! Standard rules simulated instantly. Hitting on under 17, standing on 17+. Winning hand pays 2x, push pays 0.5x consolation, Blackjack pays 3x. Crypto reward on win/draw.",
+                    "description": "Blackjack card duel against Jakey! Standard rules simulated instantly. Hitting on under 17, standing on 17+. Winning hand pays 2x, push pays 0.5x consolation, Blackjack pays 3x. Crypto reward on win/draw. 🚨 ONLY use when a user EXPLICITLY asks to play blackjack (e.g., 'play blackjack', 'blackjack'). NEVER start this as an unsolicited response to general conversation.",
                     "parameters": {
                         "type": "object",
                         "properties": {
@@ -1359,7 +1361,7 @@ class ToolManager:
                 "type": "function",
                 "function": {
                     "name": "play_mines",
-                    "description": "Mines guessing game! Pick the number of mines (1-8) and safe coordinates (A1 to C3) on a 3x3 grid. Bigger picks or higher mines yield massive multipliers. Hit a mine and you explode. Crypto reward on success.",
+                    "description": "Mines guessing game! Pick the number of mines (1-8) and safe coordinates (A1 to C3) on a 3x3 grid. Bigger picks or higher mines yield massive multipliers. Hit a mine and you explode. Crypto reward on success. 🚨 ONLY use when a user EXPLICITLY asks to play mines (e.g., 'mines 3 picks A1, B2'). NEVER start this as an unsolicited response to general conversation.",
                     "parameters": {
                         "type": "object",
                         "properties": {
@@ -1390,7 +1392,7 @@ class ToolManager:
                 "type": "function",
                 "function": {
                     "name": "start_word_scramble",
-                    "description": "Word scramble game! Jakey scrambles a word and posts it. First person to unscramble it in chat within 30 seconds wins a crypto reward.",
+                    "description": "Word scramble game! Jakey scrambles a word and posts it. First person to unscramble it in chat within 30 seconds wins a crypto reward. 🚨 ONLY use when a user EXPLICITLY asks to start this game (e.g., 'scramble a word', 'word scramble'). NEVER start this as an unsolicited response to general conversation or when someone just asks about available games.",
                     "parameters": {
                         "type": "object",
                         "properties": {
@@ -1407,7 +1409,7 @@ class ToolManager:
                 "type": "function",
                 "function": {
                     "name": "start_math_blitz",
-                    "description": "Math blitz game! Jakey posts a math problem. First person to answer correctly in chat within 20 seconds wins a crypto reward.",
+                    "description": "Math blitz game! Jakey posts a math problem. First person to answer correctly in chat within 20 seconds wins a crypto reward. 🚨 ONLY use when a user EXPLICITLY asks to start this game (e.g., 'math blitz', 'math problem'). NEVER start this as an unsolicited response to general conversation or when someone just asks about available games.",
                     "parameters": {
                         "type": "object",
                         "properties": {
@@ -1424,7 +1426,7 @@ class ToolManager:
                 "type": "function",
                 "function": {
                     "name": "start_riddle",
-                    "description": "Riddle game! Jakey posts a riddle. First person to answer correctly in chat within 45 seconds wins a crypto reward. Harder than trivia — bigger reward.",
+                    "description": "Riddle game! Jakey posts a riddle. First person to answer correctly in chat within 45 seconds wins a crypto reward. Harder than trivia — bigger reward. 🚨 ONLY use when a user EXPLICITLY asks to start this game (e.g., 'give me a riddle', 'riddle me this'). NEVER start this as an unsolicited response to general conversation or when someone just asks about available games.",
                     "parameters": {
                         "type": "object",
                         "properties": {
@@ -1588,7 +1590,13 @@ class ToolManager:
                                 "description": "Discord channel ID where the FatTips bot should post the airdrop message with claim button (optional but recommended)",
                             },
                         },
-                        "required": ["creator_id", "amount", "token", "duration", "max_winners"],
+                        "required": [
+                            "creator_id",
+                            "amount",
+                            "token",
+                            "duration",
+                            "max_winners",
+                        ],
                     },
                 },
             },
@@ -1835,7 +1843,12 @@ class ToolManager:
                                 "default": 1.0,
                             },
                         },
-                        "required": ["user_id", "input_token", "output_token", "amount"],
+                        "required": [
+                            "user_id",
+                            "input_token",
+                            "output_token",
+                            "amount",
+                        ],
                     },
                 },
             },
@@ -1870,6 +1883,7 @@ class ToolManager:
         """Remember important information about a user"""
         try:
             from data.database import db
+
             db.add_memory(user_id, information_type, information)
             return f"Got it! I'll remember that {information_type}: {information}"
         except Exception as e:
@@ -1893,9 +1907,7 @@ class ToolManager:
 
             # Use unified memory backend (SQLite)
             async def _search_memory():
-                results = await memory_backend.search(
-                    user_id, query or None, limit=10
-                )
+                results = await memory_backend.search(user_id, query or None, limit=10)
                 return results
 
             # Run the async operation
@@ -1914,24 +1926,23 @@ class ToolManager:
             formatted_memories = []
             for entry in results[:10]:  # Show up to 10 results
                 # Extract memory type from key
-                key_parts = entry.key.split('_', 2)
+                key_parts = entry.key.split("_", 2)
                 if len(key_parts) >= 2:
                     mem_type = key_parts[0]
                     category = key_parts[1] if len(key_parts) > 1 else ""
                     label = f"{mem_type}/{category}" if category else mem_type
                 else:
                     label = entry.key
-                
+
                 # Truncate long values
                 value = entry.value
                 if len(value) > 100:
                     value = value[:97] + "..."
-                
+
                 formatted_memories.append(f"• [{label}] {value}")
 
-            return (
-                f"Found {len(results)} memories for user {user_id}:\n"
-                + "\n".join(formatted_memories)
+            return f"Found {len(results)} memories for user {user_id}:\n" + "\n".join(
+                formatted_memories
             )
         except (ImportError, AttributeError) as e:
             logger.error(f"Memory backend error: {e}")
@@ -2264,9 +2275,10 @@ class ToolManager:
     async def generate_audio(self, text: str, voice: str = "en-US-AndrewNeural") -> str:
         """Generate audio from text using edge-tts and return temp file path"""
         try:
-            import edge_tts
-            import tempfile
             import os
+            import tempfile
+
+            import edge_tts
 
             communicate = edge_tts.Communicate(text, voice)
             tmp = tempfile.NamedTemporaryFile(suffix=".mp3", delete=False)
@@ -2798,7 +2810,8 @@ class ToolManager:
             # This typically happens when a bot posts only role pings and its embed data
             # is not returned by the Discord history API for user accounts.
             substantive_count = sum(
-                1 for m in messages
+                1
+                for m in messages
                 if m.get("content", "").strip()
                 and not m.get("content", "").strip().startswith("<@")
                 or m.get("attachments")
@@ -3306,7 +3319,10 @@ class ToolManager:
         # Block rain/airdrop from non-admin users
         if tool_name in ("fattips_create_rain", "fattips_create_airdrop"):
             from config import ADMIN_USER_IDS
-            admin_ids = [aid.strip() for aid in ADMIN_USER_IDS.split(",") if aid.strip()]
+
+            admin_ids = [
+                aid.strip() for aid in ADMIN_USER_IDS.split(",") if aid.strip()
+            ]
             if user_id not in admin_ids:
                 logger.warning(f"Blocked {tool_name} from non-admin user {user_id}")
                 return "\u274c Rain and airdrops are admin-only. Nice try though."
@@ -3486,15 +3502,22 @@ class ToolManager:
 
     # ==================== Mini-Games ====================
 
-    async def _send_game_reward(self, user_id: str, channel_id: str, multiplier: float) -> str:
+    async def _send_game_reward(
+        self, user_id: str, channel_id: str, multiplier: float
+    ) -> str:
         """Send a FatTips reward for instant games. Returns announcement string or empty."""
         if not user_id:
             return ""
         try:
             from config import (
-                GAME_TIP_ENABLED, GAME_TIP_BASE_AMOUNT, GAME_TIP_MAX_AMOUNT,
-                GAME_TIP_TOKEN, FATTIPS_ENABLED, FATTIPS_JAKEY_DISCORD_ID,
+                FATTIPS_ENABLED,
+                FATTIPS_JAKEY_DISCORD_ID,
+                GAME_TIP_BASE_AMOUNT,
+                GAME_TIP_ENABLED,
+                GAME_TIP_MAX_AMOUNT,
+                GAME_TIP_TOKEN,
             )
+
             if not (GAME_TIP_ENABLED and FATTIPS_ENABLED and FATTIPS_JAKEY_DISCORD_ID):
                 return ""
 
@@ -3503,6 +3526,7 @@ class ToolManager:
                 return ""
 
             from utils.fattips_manager import get_fattips_manager
+
             manager = get_fattips_manager()
             tip_result = await manager.send_tip(
                 FATTIPS_JAKEY_DISCORD_ID, user_id, amount, GAME_TIP_TOKEN, "usd"
@@ -3560,7 +3584,9 @@ class ToolManager:
 
         return msg
 
-    async def play_limbo(self, channel_id: str, target_multiplier: float = 2.0, user_id: str = "") -> str:
+    async def play_limbo(
+        self, channel_id: str, target_multiplier: float = 2.0, user_id: str = ""
+    ) -> str:
         """Limbo game — pick a target, crash point determines win/loss."""
         if not self._check_rate_limit("play_limbo"):
             return "\u23f0 Rate limit exceeded. Wait a moment."
@@ -3586,9 +3612,7 @@ class ToolManager:
             )
 
         if result["won"]:
-            reward_msg = await self._send_game_reward(
-                user_id, channel_id, target
-            )
+            reward_msg = await self._send_game_reward(user_id, channel_id, target)
             if reward_msg:
                 msg += f"\n\n{reward_msg}"
 
@@ -3598,7 +3622,9 @@ class ToolManager:
 
         return msg
 
-    async def play_coin_flip_streak(self, channel_id: str, choice: str, user_id: str = "") -> str:
+    async def play_coin_flip_streak(
+        self, channel_id: str, choice: str, user_id: str = ""
+    ) -> str:
         """Coin flip streak game — consecutive correct calls build multiplier."""
         if not self._check_rate_limit("play_coin_flip_streak"):
             return "\u23f0 Rate limit exceeded. Wait a moment."
@@ -3631,9 +3657,7 @@ class ToolManager:
             )
 
         if mult > 0:
-            reward_msg = await self._send_game_reward(
-                user_id, channel_id, mult
-            )
+            reward_msg = await self._send_game_reward(user_id, channel_id, mult)
             if reward_msg:
                 msg += f"\n\n{reward_msg}"
 
@@ -3784,14 +3808,17 @@ class ToolManager:
 
         return msg
 
-    async def play_mines(self, channel_id: str, picks: str, mines_count: int = 3, user_id: str = "") -> str:
+    async def play_mines(
+        self, channel_id: str, picks: str, mines_count: int = 3, user_id: str = ""
+    ) -> str:
         """Play Mines guessing game."""
         if not self._check_rate_limit("play_mines"):
             return "⏰ Rate limit exceeded. Wait a moment."
 
         # Parse picks
         import re
-        picks_list = re.split(r'[,\s]+', picks)
+
+        picks_list = re.split(r"[,\s]+", picks)
         picks_list = [p.strip() for p in picks_list if p.strip()]
 
         result = self.mini_games.play_mines(mines_count, picks_list)
@@ -4024,7 +4051,11 @@ class ToolManager:
 
             answer_lower = question["answer_text"].strip().lower()
             is_true_false = answer_lower in ("true", "false")
-            hint_line = "" if is_true_false else f"\n\n💡 *Hint: The answer has {len(question['answer_text'])} characters*"
+            hint_line = (
+                ""
+                if is_true_false
+                else f"\n\n💡 *Hint: The answer has {len(question['answer_text'])} characters*"
+            )
 
             trivia_message = f"""**🎮 TRIVIA TIME! 🎮**
 
@@ -4072,13 +4103,12 @@ class ToolManager:
             logger.error(f"Error in play_trivia: {e}")
             return f"❌ Error starting trivia game: {str(e)}"
 
-
     async def start_trivia_session(
         self,
         channel_id: str,
         rounds: int = 5,
         category: str = None,
-        difficulty: int = None
+        difficulty: int = None,
     ) -> str:
         """Start a multi-round trivia session in the specified channel
 
@@ -4120,7 +4150,9 @@ class ToolManager:
             "round_winners": [],
         }
 
-        logger.info(f"Started trivia session in channel {channel_id}: {rounds} rounds, category={category}")
+        logger.info(
+            f"Started trivia session in channel {channel_id}: {rounds} rounds, category={category}"
+        )
 
         # Post the session started announcement directly to the channel first
         if self.discord_tools:
@@ -4218,6 +4250,7 @@ class ToolManager:
 
         try:
             from config import FATTIPS_ENABLED
+
             if not FATTIPS_ENABLED:
                 return "❌ FatTips integration is disabled."
 
@@ -4230,7 +4263,15 @@ class ToolManager:
             logger.error(f"Error in fattips_get_balance: {e}")
             return f"❌ Error getting balance: {str(e)}"
 
-    async def fattips_send_tip(self, from_user_id: str, to_user_id: str, amount: float, token: str = "SOL", amount_type: str = "token", channel_id: str = None) -> str:
+    async def fattips_send_tip(
+        self,
+        from_user_id: str,
+        to_user_id: str,
+        amount: float,
+        token: str = "SOL",
+        amount_type: str = "token",
+        channel_id: str = None,
+    ) -> str:
         """Send a tip to another user using FatTips
 
         Args:
@@ -4253,6 +4294,7 @@ class ToolManager:
 
         try:
             from config import FATTIPS_ENABLED, FATTIPS_JAKEY_DISCORD_ID
+
             if not FATTIPS_ENABLED:
                 return "❌ FatTips integration is disabled."
 
@@ -4263,7 +4305,9 @@ class ToolManager:
             if not sender_id:
                 return "❌ No sender ID configured for FatTips."
 
-            result = await manager.send_tip(sender_id, to_user_id, amount, token, amount_type)
+            result = await manager.send_tip(
+                sender_id, to_user_id, amount, token, amount_type
+            )
 
             if "error" in result:
                 return f"❌ Tip failed: {result['error']}"
@@ -4282,7 +4326,14 @@ class ToolManager:
             logger.error(f"Error in fattips_send_tip: {e}")
             return f"❌ Error sending tip: {str(e)}"
 
-    async def fattips_send_batch_tip(self, from_user_id: str, recipients: list, total_amount: float, token: str = "SOL", amount_type: str = "token") -> str:
+    async def fattips_send_batch_tip(
+        self,
+        from_user_id: str,
+        recipients: list,
+        total_amount: float,
+        token: str = "SOL",
+        amount_type: str = "token",
+    ) -> str:
         """Send tips to multiple users at once (Rain)
 
         Args:
@@ -4305,6 +4356,7 @@ class ToolManager:
 
         try:
             from config import FATTIPS_ENABLED, FATTIPS_JAKEY_DISCORD_ID
+
             if not FATTIPS_ENABLED:
                 return "❌ FatTips integration is disabled."
 
@@ -4315,20 +4367,31 @@ class ToolManager:
             if not sender_id:
                 return "❌ No sender ID configured for FatTips."
 
-            result = await manager.send_batch_tip(sender_id, recipients, total_amount, token, amount_type)
-            
+            result = await manager.send_batch_tip(
+                sender_id, recipients, total_amount, token, amount_type
+            )
+
             if "error" in result:
                 return f"❌ Batch tip failed: {result['error']}"
-            
-            winner_count = len(result.get('recipients', []))
-            amount_per_user = result.get('amountPerUser', 0)
-            
+
+            winner_count = len(result.get("recipients", []))
+            amount_per_user = result.get("amountPerUser", 0)
+
             return f"🌧️ **Rain sent successfully!**\nRecipients: {winner_count}\nAmount per user: {amount_per_user:.4f} {result['token']}\nTotal: {result['totalAmountToken']} {result['token']} (~${result['totalAmountUsd']:.2f})\n[View on Solscan]({result.get('solscanUrl', '#')})"
         except Exception as e:
             logger.error(f"Error in fattips_send_batch_tip: {e}")
             return f"❌ Error sending batch tip: {str(e)}"
 
-    async def fattips_create_airdrop(self, creator_id: str, amount: float, token: str, duration: str, max_winners: int, amount_type: str = "token", channel_id: str = None) -> str:
+    async def fattips_create_airdrop(
+        self,
+        creator_id: str,
+        amount: float,
+        token: str,
+        duration: str,
+        max_winners: int,
+        amount_type: str = "token",
+        channel_id: str = None,
+    ) -> str:
         """Create a FatTips airdrop
 
         Args:
@@ -4353,6 +4416,7 @@ class ToolManager:
 
         try:
             from config import FATTIPS_ENABLED, FATTIPS_JAKEY_DISCORD_ID
+
             if not FATTIPS_ENABLED:
                 return "❌ FatTips integration is disabled."
 
@@ -4363,19 +4427,21 @@ class ToolManager:
             if not creator:
                 return "❌ No creator ID configured for FatTips."
 
-            result = await manager.create_airdrop(creator, amount, token, duration, max_winners, amount_type, channel_id)
-            
+            result = await manager.create_airdrop(
+                creator, amount, token, duration, max_winners, amount_type, channel_id
+            )
+
             if "error" in result:
-                error_msg = result['error']
+                error_msg = result["error"]
                 if "own wallet" in error_msg.lower():
                     return f"❌ **Airdrop creation failed**: The FatTips API key is tied to a different wallet. Airdrops can only be created from the wallet that owns the API key.\n\n**Fix options:**\n1. Use an API key from Jakey's FatTips wallet\n2. Or create the airdrop directly via FatTips dashboard"
                 return f"❌ Airdrop creation failed: {error_msg}"
-            
+
             response = f"🎁 **Airdrop created successfully!**\nID: `{result['airdropId']}`\nPot: {result['potSize']} {result['token']} (~${result['totalUsd']:.2f})\nMax Winners: {result.get('maxWinners', result.get('max_winners', 'Unlimited'))}\nExpires: {result.get('expiresAt', 'Unknown')}"
-            
+
             if channel_id:
                 response += "\n\n✅ **Airdrop message with claim button will be posted in this channel by the FatTips bot!**"
-            
+
             return response
         except Exception as e:
             logger.error(f"Error in fattips_create_airdrop: {e}")
@@ -4396,6 +4462,7 @@ class ToolManager:
 
         try:
             from config import FATTIPS_ENABLED
+
             if not FATTIPS_ENABLED:
                 return "❌ FatTips integration is disabled."
 
@@ -4403,16 +4470,18 @@ class ToolManager:
 
             manager = get_fattips_manager()
             result = await manager.claim_airdrop(airdrop_id, user_id)
-            
+
             if "error" in result:
                 return f"❌ Airdrop claim failed: {result['error']}"
-            
+
             return f"🎉 **Airdrop claimed!**\nYou received: {result['amountReceived']:.4f} tokens\n[View on Solscan]({result.get('solscanUrl', '#')})"
         except Exception as e:
             logger.error(f"Error in fattips_claim_airdrop: {e}")
             return f"❌ Error claiming airdrop: {str(e)}"
 
-    async def fattips_list_airdrops(self, status: str = "ACTIVE", limit: int = 10) -> str:
+    async def fattips_list_airdrops(
+        self, status: str = "ACTIVE", limit: int = 10
+    ) -> str:
         """List available FatTips airdrops
 
         Args:
@@ -4424,6 +4493,7 @@ class ToolManager:
         """
         try:
             from config import FATTIPS_ENABLED
+
             if not FATTIPS_ENABLED:
                 return "❌ FatTips integration is disabled."
 
@@ -4431,25 +4501,29 @@ class ToolManager:
 
             manager = get_fattips_manager()
             result = await manager.list_airdrops(status, limit)
-            
+
             if "error" in result:
                 return f"❌ Failed to list airdrops: {result['error']}"
-            
-            airdrops = result.get('airdrops', [])
-            total = result.get('total', 0)
-            
+
+            airdrops = result.get("airdrops", [])
+            total = result.get("total", 0)
+
             if not airdrops:
                 return f"📭 No {status.lower()} airdrops found."
-            
-            lines = [f"🎁 **{status.title()} Airdrops** (showing {len(airdrops)} of {total}):\n"]
-            
+
+            lines = [
+                f"🎁 **{status.title()} Airdrops** (showing {len(airdrops)} of {total}):\n"
+            ]
+
             for drop in airdrops:
                 lines.append(f"ID: `{drop['id']}`")
                 lines.append(f"  Pot: {drop['potSize']} tokens")
-                lines.append(f"  Participants: {drop['participantCount']}/{drop['maxParticipants']}")
+                lines.append(
+                    f"  Participants: {drop['participantCount']}/{drop['maxParticipants']}"
+                )
                 lines.append(f"  Expires: {drop.get('expiresAt', 'Unknown')}")
                 lines.append("")
-            
+
             return "\n".join(lines)
         except Exception as e:
             logger.error(f"Error in fattips_list_airdrops: {e}")
@@ -4488,6 +4562,7 @@ class ToolManager:
 
         try:
             from config import FATTIPS_ENABLED, FATTIPS_JAKEY_DISCORD_ID
+
             if not FATTIPS_ENABLED:
                 return "❌ FatTips integration is disabled."
 
@@ -4503,7 +4578,9 @@ class ToolManager:
 
             if not winners and channel_id:
                 if not self.discord_tools:
-                    return "❌ Cannot discover active users: Discord tools not available."
+                    return (
+                        "❌ Cannot discover active users: Discord tools not available."
+                    )
 
                 number_of_users = min(max(2, number_of_users), 20)
                 active_result = await self.discord_tools.get_active_users_in_channel(
@@ -4518,15 +4595,19 @@ class ToolManager:
                     return f"❌ Not enough active users found in channel (found {len(active_users)}). Need at least 2 for a rain."
 
                 winners = [u["id"] for u in active_users]
-                logger.info(f"Auto-discovered {len(winners)} active users for rain in channel {channel_id}: {winners}")
+                logger.info(
+                    f"Auto-discovered {len(winners)} active users for rain in channel {channel_id}: {winners}"
+                )
 
-            result = await manager.create_rain(creator, amount, token, winners, amount_type)
-            
+            result = await manager.create_rain(
+                creator, amount, token, winners, amount_type
+            )
+
             if "error" in result:
                 return f"❌ Rain creation failed: {result['error']}"
-            
-            winner_list = [f"<@{w['discordId']}>" for w in result.get('winners', [])]
-            
+
+            winner_list = [f"<@{w['discordId']}>" for w in result.get("winners", [])]
+
             success_msg = f"🌧️ **Rain sent successfully!**\nWinners: {', '.join(winner_list)}\nAmount per winner: {result['amountPerUser']:.4f} {result['token']}\nTotal: {result['totalAmountToken']} {result['token']} (~${result['totalAmountUsd']:.2f})\n[View on Solscan]({result.get('solscanUrl', '#')})"
 
             if channel_id and self.discord_tools:
@@ -4555,6 +4636,7 @@ class ToolManager:
 
         try:
             from config import FATTIPS_ENABLED
+
             if not FATTIPS_ENABLED:
                 return "❌ FatTips integration is disabled."
 
@@ -4562,14 +4644,14 @@ class ToolManager:
 
             manager = get_fattips_manager()
             result = await manager.get_wallet(user_id)
-            
+
             if "error" in result:
                 return f"❌ Wallet lookup failed: {result['error']}"
-            
-            pubkey = result.get('walletPubkey', 'Unknown')
-            has_mnemonic = result.get('hasMnemonic', False)
-            created = result.get('createdAt', 'Unknown')
-            
+
+            pubkey = result.get("walletPubkey", "Unknown")
+            has_mnemonic = result.get("hasMnemonic", False)
+            created = result.get("createdAt", "Unknown")
+
             return f"💼 **Wallet Info**\nPublic Key: `{pubkey}`\nHas Recovery Phrase: {'Yes' if has_mnemonic else 'No'}\nCreated: {created}"
         except Exception as e:
             logger.error(f"Error in fattips_get_wallet: {e}")
@@ -4589,6 +4671,7 @@ class ToolManager:
 
         try:
             from config import FATTIPS_ENABLED
+
             if not FATTIPS_ENABLED:
                 return "❌ FatTips integration is disabled."
 
@@ -4596,10 +4679,10 @@ class ToolManager:
 
             manager = get_fattips_manager()
             result = await manager.create_wallet(user_id)
-            
+
             if "error" in result:
                 return f"❌ Wallet creation failed: {result['error']}"
-            
+
             # WARNING: This contains sensitive data - only show in DMs
             return f"⚠️ **Wallet Created!** (SENSITIVE DATA - CHECK DMs)\nPublic Key: `{result['walletPubkey']}`\n⚠️ Private key and recovery phrase have been sent via DM. NEVER share these!"
         except Exception as e:
@@ -4621,6 +4704,7 @@ class ToolManager:
 
         try:
             from config import FATTIPS_ENABLED
+
             if not FATTIPS_ENABLED:
                 return "❌ FatTips integration is disabled."
 
@@ -4632,7 +4716,13 @@ class ToolManager:
             logger.error(f"Error in fattips_get_transactions: {e}")
             return f"❌ Error getting transactions: {str(e)}"
 
-    async def fattips_withdraw(self, user_id: str, destination_address: str, amount: Optional[float], token: str = "SOL") -> str:
+    async def fattips_withdraw(
+        self,
+        user_id: str,
+        destination_address: str,
+        amount: Optional[float],
+        token: str = "SOL",
+    ) -> str:
         """Withdraw funds to an external wallet
 
         Args:
@@ -4654,6 +4744,7 @@ class ToolManager:
 
         try:
             from config import FATTIPS_ENABLED, FATTIPS_JAKEY_DISCORD_ID
+
             if not FATTIPS_ENABLED:
                 return "❌ FatTips integration is disabled."
 
@@ -4664,19 +4755,29 @@ class ToolManager:
             if not withdraw_user:
                 return "❌ No user ID configured for FatTips withdrawal."
 
-            result = await manager.withdraw(withdraw_user, destination_address, amount, token)
-            
+            result = await manager.withdraw(
+                withdraw_user, destination_address, amount, token
+            )
+
             if "error" in result:
                 return f"❌ Withdrawal failed: {result['error']}"
-            
-            amount_str = f"{result['amountToken']:.4f}" if result['amountToken'] else "ALL"
-            
+
+            amount_str = (
+                f"{result['amountToken']:.4f}" if result["amountToken"] else "ALL"
+            )
+
             return f"🏧 **Withdrawal successful!**\nAmount: {amount_str} {result['token']} (~${result['amountUsd']:.2f})\nTo: `{result['to']}`\n[View on Solscan]({result.get('solscanUrl', '#')})"
         except Exception as e:
             logger.error(f"Error in fattips_withdraw: {e}")
             return f"❌ Error withdrawing: {str(e)}"
 
-    async def fattips_get_swap_quote(self, input_token: str, output_token: str, amount: float, amount_type: str = "token") -> str:
+    async def fattips_get_swap_quote(
+        self,
+        input_token: str,
+        output_token: str,
+        amount: float,
+        amount_type: str = "token",
+    ) -> str:
         """Get a quote for swapping tokens
 
         Args:
@@ -4690,23 +4791,34 @@ class ToolManager:
         """
         try:
             from config import FATTIPS_ENABLED
+
             if not FATTIPS_ENABLED:
                 return "❌ FatTips integration is disabled."
 
             from utils.fattips_manager import get_fattips_manager
 
             manager = get_fattips_manager()
-            result = await manager.get_swap_quote(input_token, output_token, amount, amount_type)
-            
+            result = await manager.get_swap_quote(
+                input_token, output_token, amount, amount_type
+            )
+
             if "error" in result:
                 return f"❌ Quote failed: {result['error']}"
-            
+
             return f"🔄 **Swap Quote**\n{result['inputAmount']} {result['inputToken']} → {result['outputAmount']:.4f} {result['outputToken']}\nInput Value: ${result['inputUsd']:.2f}\nOutput Value: ${result['outputUsd']:.2f}\nPrice Impact: {result.get('priceImpact', 0):.2f}%"
         except Exception as e:
             logger.error(f"Error in fattips_get_swap_quote: {e}")
             return f"❌ Error getting quote: {str(e)}"
 
-    async def fattips_execute_swap(self, user_id: str, input_token: str, output_token: str, amount: float, amount_type: str = "token", slippage: float = 1.0) -> str:
+    async def fattips_execute_swap(
+        self,
+        user_id: str,
+        input_token: str,
+        output_token: str,
+        amount: float,
+        amount_type: str = "token",
+        slippage: float = 1.0,
+    ) -> str:
         """Execute a token swap
 
         Args:
@@ -4730,6 +4842,7 @@ class ToolManager:
 
         try:
             from config import FATTIPS_ENABLED, FATTIPS_JAKEY_DISCORD_ID
+
             if not FATTIPS_ENABLED:
                 return "❌ FatTips integration is disabled."
 
@@ -4740,17 +4853,21 @@ class ToolManager:
             if not swap_user:
                 return "❌ No user ID configured for FatTips swap."
 
-            result = await manager.execute_swap(swap_user, input_token, output_token, amount, amount_type, slippage)
-            
+            result = await manager.execute_swap(
+                swap_user, input_token, output_token, amount, amount_type, slippage
+            )
+
             if "error" in result:
                 return f"❌ Swap failed: {result['error']}"
-            
+
             return f"🔄 **Swap executed!**\n{result['inputAmount']} {result['inputToken']} → {result['outputAmount']:.4f} {result['outputToken']}\nInput: ${result['inputUsd']:.2f} → Output: ${result['outputUsd']:.2f}\nPrice Impact: {result.get('priceImpact', 0):.2f}%\n[View on Solscan]({result.get('solscanUrl', '#')})"
         except Exception as e:
             logger.error(f"Error in fattips_execute_swap: {e}")
             return f"❌ Error executing swap: {str(e)}"
 
-    async def fattips_get_leaderboard(self, type: str = "tippers", limit: int = 10) -> str:
+    async def fattips_get_leaderboard(
+        self, type: str = "tippers", limit: int = 10
+    ) -> str:
         """Get FatTips leaderboard
 
         Args:
@@ -4762,13 +4879,14 @@ class ToolManager:
         """
         try:
             from config import FATTIPS_ENABLED
+
             if not FATTIPS_ENABLED:
                 return "❌ FatTips integration is disabled."
 
             from utils.fattips_manager import get_fattips_manager
 
             manager = get_fattips_manager()
-            
+
             if type.lower() == "tippers":
                 result = await manager.get_top_tippers(limit)
                 title = "🏆 Top Tippers"
@@ -4777,21 +4895,21 @@ class ToolManager:
                 result = await manager.get_top_receivers(limit)
                 title = "🏆 Top Receivers"
                 value_key = "totalReceivedUsd"
-            
+
             if "error" in result:
                 return f"❌ Failed to get leaderboard: {result['error']}"
-            
+
             if not result:
                 return f"📭 No {type} found on the leaderboard."
-            
+
             lines = [f"{title}:\n"]
-            
+
             for i, entry in enumerate(result[:limit], 1):
                 medal = {1: "🥇", 2: "🥈", 3: "🥉"}.get(i, f"#{i}")
-                user_id = entry.get('discordId', 'Unknown')
+                user_id = entry.get("discordId", "Unknown")
                 value = entry.get(value_key, 0)
                 lines.append(f"{medal} <@{user_id}>: ${value:.2f}")
-            
+
             return "\n".join(lines)
         except Exception as e:
             logger.error(f"Error in fattips_get_leaderboard: {e}")

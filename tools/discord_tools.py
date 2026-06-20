@@ -5,6 +5,7 @@ Provides native Discord functionality as tools that can be used by the AI
 
 import discord
 import asyncio
+import time
 import logging
 from typing import Dict, List, Any, Optional, Union
 from datetime import datetime
@@ -26,6 +27,7 @@ class DiscordTools:
         self.bot = bot_client
         self._last_dm_time = 0
         self._dm_cooldown = 30  # 30 seconds between DMs
+        self._channel_last_send = {}  # channel_id -> last send timestamp for slow mode
 
     async def _send_mod_notification(self, action: str, user: str, guild_name: str, reason: str = "", duration: str = ""):
         try:
@@ -489,8 +491,22 @@ class DiscordTools:
                 kwargs['reference'] = reference
                 logger.info(f"Sending message with reference to {reference.id}")
 
+            # Respect Discord slow mode
+            try:
+                slowmode = getattr(channel, "slowmode_delay", 0)
+                if slowmode and slowmode > 0:
+                    channel_id_str = str(channel.id)
+                    last_send = self._channel_last_send.get(channel_id_str, 0)
+                    wait = last_send + slowmode - time.time()
+                    if wait > 0:
+                        logger.debug(f"Slow mode ({slowmode}s) in #{channel.name}, waiting {wait:.1f}s")
+                        await asyncio.sleep(wait)
+            except Exception as e:
+                logger.debug(f"Could not check slow mode for #{channel.name}: {e}")
+
             logger.info(f"Attempting to send message to channel #{channel.name}")
             sent_message = await channel.send(content, **kwargs)
+            self._channel_last_send[str(channel.id)] = time.time()
             logger.info(f"Message sent (ID: {sent_message.id})")
 
             return {
