@@ -141,16 +141,16 @@ JSON_TOOL_CALL_PATTERN = re.compile(
     re.DOTALL | re.IGNORECASE,
 )
 GAME_TOOL_TRIGGERS = {
-    "play_slots": ["spin slots", "play slots", "slot machine"],
-    "play_limbo": ["play limbo", "limbo game"],
-    "play_coin_flip_streak": ["flip coin", "coin flip", "flip coins"],
+    "play_slots": ["spin slot", "play slot", "slot machine", "roll slot", "spin the", "slot"],
+    "play_limbo": ["play limbo", "limbo game", "limbo"],
+    "play_coin_flip_streak": ["flip coin", "coin flip", "flip coins", "heads or tails"],
     "play_hilo": ["hilo higher", "hilo lower", "play hilo", "hi lo"],
     "play_rps": ["rps rock", "rps paper", "rps scissors", "rock paper scissors", "play rps"],
-    "play_blackjack": ["play blackjack", "blackjack duel"],
+    "play_blackjack": ["play blackjack", "blackjack duel", "blackjack game"],
     "play_mines": ["play mines", "mines game", "mines 1", "mines 2", "mines 3", "mines 4", "mines 5", "mines 6", "mines 7", "mines 8", "mines picks"],
-    "start_word_scramble": ["scramble a word", "word scramble", "unscramble", "scramble game"],
+    "start_word_scramble": ["scramble a word", "word scramble", "unscramble", "scramble game", "start scramble"],
     "start_math_blitz": ["math blitz", "math game", "math problem game"],
-    "start_riddle": ["give me a riddle", "riddle me", "riddle game", "tell me a riddle"],
+    "start_riddle": ["give me a riddle", "riddle me", "riddle game", "tell me a riddle", "ask me a riddle"],
     "play_trivia": ["trivia question", "play trivia", "ask me a trivia", "give me a trivia"],
     "start_trivia_session": ["trivia session", "rounds of trivia", "round of trivia", "trivia game", "trivia round"],
 }
@@ -2859,6 +2859,7 @@ class JakeyBot(commands.Bot):
                                     logger.info(f"📨 Tracked discord_send_message to channel {sent_channel}")
 
                             # Track game tools that post directly to the channel
+                            # BUT only if they actually executed (not blocked by guard)
                             if function_name in (
                                 "start_word_scramble",
                                 "start_math_blitz",
@@ -2872,7 +2873,7 @@ class JakeyBot(commands.Bot):
                                 "play_mines",
                                 "play_trivia",
                                 "start_trivia_session",
-                            ):
+                            ) and not str(result).startswith("⚠️ Skipped"):
                                 game_tools_used = True
                                 logger.info(f"🎮 Game tool {function_name} posted to channel directly")
 
