@@ -1000,6 +1000,7 @@ from config import (
     AIRDROP_SERVER_WHITELIST,
     AIRDROP_SMART_DELAY,
     AUTO_MEMORY_CLEANUP_ENABLED,
+    BLOCKED_ROLE_IDS,
     AUTO_MEMORY_EXTRACTION_CONFIDENCE_THRESHOLD,
     AUTO_MEMORY_EXTRACTION_ENABLED,
     AUTO_MEMORY_MAX_AGE_DAYS,
@@ -1800,6 +1801,17 @@ class JakeyBot(commands.Bot):
         if message.author.bot:
             logger.debug("Ignoring message from bot")
             return
+
+        # Blocked role filter - users with a blocked role cannot interact with the bot
+        if BLOCKED_ROLE_IDS and message.guild:
+            member = message.author
+            if not isinstance(member, discord.Member):
+                member = message.guild.get_member(message.author.id)
+            if member and any(str(role.id) in BLOCKED_ROLE_IDS for role in member.roles):
+                logger.debug(
+                    f"Ignoring message from {message.author.name} - has blocked role"
+                )
+                return
 
         # TRIVIA ANSWER DETECTION - Check if user is answering an active trivia game
         if (

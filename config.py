@@ -360,6 +360,15 @@ GUILD_BLACKLIST = (
     else []
 )
 
+# Blocked Role IDs Configuration
+# Comma-separated list of role IDs. Users with ANY of these roles cannot interact with the bot.
+BLOCKED_ROLE_IDS_RAW = os.getenv("BLOCKED_ROLE_IDS", "1518020576428687454")
+BLOCKED_ROLE_IDS = (
+    [x.strip() for x in BLOCKED_ROLE_IDS_RAW.split(",") if x.strip()]
+    if BLOCKED_ROLE_IDS_RAW
+    else []
+)
+
 # Webhook Relay Configuration
 # JSON format for webhook mappings: {"source_channel_id": "webhook_url", ...}
 # Example: WEBHOOK_RELAY_MAPPINGS={"123456789": "https://discord.com/api/webhooks/.../..."}
