@@ -1794,6 +1794,9 @@ def setup_commands(bot):
     @bot.command(name="bal")
     async def bal(ctx):
         """Check tip.cc balances and click button on response"""
+        if isinstance(ctx.channel, discord.DMChannel):
+            await ctx.send("⚠️ This command can only be used in a server, not in DMs!")
+            return
         # Check if user is admin
         if not is_admin(ctx.author.id):
             await ctx.send("💀 Admin only command bro!")
@@ -1963,6 +1966,9 @@ def setup_commands(bot):
     @bot.command(name="bals")
     async def bals(ctx):
         """Check tip.cc balances and click button on response (alias for bal)"""
+        if isinstance(ctx.channel, discord.DMChannel):
+            await ctx.send("⚠️ This command can only be used in a server, not in DMs!")
+            return
         # Check if user is admin
         if not is_admin(ctx.author.id):
             await ctx.send("💀 Admin only command bro!")
@@ -2202,6 +2208,9 @@ def setup_commands(bot):
         ctx, recipient: str, amount: str, currency: str, *, message: str = ""
     ):
         """Send a tip to a user using tip.cc (admin only)"""
+        if isinstance(ctx.channel, discord.DMChannel):
+            await ctx.send("⚠️ This command can only be used in a server, not in DMs!")
+            return
         # Check if user is admin
         if not is_admin(ctx.author.id):
             await ctx.send(
@@ -2239,6 +2248,9 @@ def setup_commands(bot):
     @bot.command(name="airdrop")
     async def airdrop(ctx, amount: str, currency: str, *, duration_and_maybe_for: str):
         """Create an airdrop using tip.cc (admin only)"""
+        if isinstance(ctx.channel, discord.DMChannel):
+            await ctx.send("⚠️ This command can only be used in a server, not in DMs!")
+            return
         # Check if user is admin
         if not is_admin(ctx.author.id):
             await ctx.send(
@@ -2272,6 +2284,9 @@ def setup_commands(bot):
     @bot.command(name="transactions")
     async def transactions(ctx, limit: int = 10):
         """Show recent tip.cc transaction history"""
+        if isinstance(ctx.channel, discord.DMChannel):
+            await ctx.send("⚠️ This command can only be used in a server, not in DMs!")
+            return
         # Check if user is admin
         if not is_admin(ctx.author.id):
             await ctx.send("💀 Admin only command bro!")
@@ -2286,6 +2301,9 @@ def setup_commands(bot):
     @bot.command(name="tipstats")
     async def tipstats(ctx):
         """Show tip.cc statistics and earnings"""
+        if isinstance(ctx.channel, discord.DMChannel):
+            await ctx.send("⚠️ This command can only be used in a server, not in DMs!")
+            return
         # Check if user is admin
         if not is_admin(ctx.author.id):
             await ctx.send("💀 Admin only command bro!")
@@ -2358,6 +2376,9 @@ def setup_commands(bot):
     @bot.command(name="airdropstatus")
     async def airdropstatus(ctx):
         """Show current airdrop configuration and status"""
+        if isinstance(ctx.channel, discord.DMChannel):
+            await ctx.send("⚠️ This command can only be used in a server, not in DMs!")
+            return
         # Check if user is admin
         if not is_admin(ctx.author.id):
             await ctx.send("💀 Admin only command bro!")
@@ -2991,6 +3012,9 @@ def setup_commands(bot):
 
         The bot will post a question and monitor answers from anyone in the channel!
         """
+        if isinstance(ctx.channel, discord.DMChannel):
+            await ctx.send("⚠️ Trivia can only be played in a server, not in DMs!")
+            return
         try:
             # Use the tool manager's play_trivia function
             if not hasattr(ctx.bot, "tool_manager") or not ctx.bot.tool_manager:

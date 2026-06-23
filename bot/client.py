@@ -155,6 +155,21 @@ GAME_TOOL_TRIGGERS = {
     "start_trivia_session": ["trivia session", "rounds of trivia", "round of trivia", "trivia game", "trivia round"],
 }
 
+# Tools blocked in DMs — games and anything that involves tipping/crypto
+DM_BLOCKED_TOOLS = {
+    # Games
+    "play_slots", "play_limbo", "play_coin_flip_streak", "play_hilo",
+    "play_rps", "play_blackjack", "play_mines", "start_word_scramble",
+    "start_math_blitz", "start_riddle", "play_trivia", "start_trivia_session",
+    "generate_keno_numbers",
+    # Tipping / crypto
+    "tip_user", "fattips_get_balance", "fattips_send_tip", "fattips_send_batch_tip",
+    "fattips_create_airdrop", "fattips_claim_airdrop", "fattips_list_airdrops",
+    "fattips_create_rain", "fattips_get_wallet", "fattips_create_wallet",
+    "fattips_get_transactions", "fattips_withdraw", "fattips_get_swap_quote",
+    "fattips_execute_swap", "fattips_get_leaderboard",
+}
+
 END_TOKEN_PATTERN = re.compile(r"</s>\s*$")
 MULTIPLE_NEWLINES_PATTERN = re.compile(r"\n\s*\n\s*\n")
 SPECIAL_TOKEN_PATTERN = re.compile(
@@ -2788,6 +2803,21 @@ class JakeyBot(commands.Bot):
                                 status_msg = None
                                 # GUARD: Block unsolicited game tool execution
                                 skip_execution = False
+
+                                # GUARD: Block games and tipping tools in DMs
+                                if (
+                                    function_name in DM_BLOCKED_TOOLS
+                                    and isinstance(message.channel, discord.DMChannel)
+                                ):
+                                    result = (
+                                        f"⚠️ {function_name} is not available in DMs. "
+                                        f"Games and tipping features can only be used in servers."
+                                    )
+                                    logger.info(
+                                        f"🛑 BLOCKED {function_name} in DM context"
+                                    )
+                                    skip_execution = True
+
                                 if function_name in GAME_TOOL_TRIGGERS:
                                     user_msg = message.content.lower()
                                     triggers = GAME_TOOL_TRIGGERS[function_name]
