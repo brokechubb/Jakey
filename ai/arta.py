@@ -8,6 +8,9 @@ from utils.logging_config import get_logger
 
 logger = get_logger(__name__)
 
+# Firebase ID tokens live ~1 hour. Refresh a bit early to be safe.
+_TOKEN_REFRESH_MARGIN = 300  # seconds
+
 
 class ArtaAPI:
     def __init__(self):
@@ -15,9 +18,18 @@ class ArtaAPI:
         self.auth_url = (
             "https://www.googleapis.com/identitytoolkit/v3/relyingparty/signupNewUser"
         )
-        from config import ARTA_API_KEY
+        self.refresh_url = "https://securetoken.googleapis.com/v1/token"
+        from config import ARTA_API_KEY, ARTA_REFRESH_TOKEN, ARTA_AUTH_TOKEN
 
         self.api_key = ARTA_API_KEY
+        self.refresh_token = ARTA_REFRESH_TOKEN or None
+        # A raw ID token is short lived (~1h). Treat it like an anonymous token
+        # that we cannot refresh, so prefer a refresh token when available.
+        self._static_id_token = ARTA_AUTH_TOKEN or None
+
+        # Cached Firebase ID token + expiry (epoch seconds)
+        self._cached_id_token: Optional[str] = None
+        self._cached_token_expiry: float = 0.0
 
         # Available styles — fetched dynamically from the API (May 2026)
         self.styles = [
@@ -83,21 +95,25 @@ class ArtaAPI:
             "21:9",
         ]
 
+    def _android_headers(self) -> dict:
+        """Android attestation headers required by the Firebase Android API key."""
+        return {
+            "X-Android-Cert": "ADC09FCA89A2CE4D0D139031A2A587FA87EE4155",
+            "X-Firebase-Gmpid": "1:713239656559:android:f9e37753e9ee7324cb759a",
+            "X-Firebase-Client": "H4sIAAAAAAAA_6tWykhNLCpJSk0sKVayio7VUSpLLSrOzM9TslIyUqoFAFyivEQfAAAA",
+            "X-Client-Version": "Android/Fallback/X22003001/FirebaseCore-Android",
+            "User-Agent": "Dalvik/2.1.0 (Linux; U; Android 15;)",
+            "X-Android-Package": "ai.generated.art.maker.image.picture.photo.generator.painting",
+            "Content-Type": "application/json",
+        }
+
     def generate_auth_token(self) -> Optional[str]:
         """
         Generate an authentication token using Firebase
         """
         try:
             url = f"{self.auth_url}?key={self.api_key}"
-            headers = {
-                "X-Android-Cert": "ADC09FCA89A2CE4D0D139031A2A587FA87EE4155",
-                "X-Firebase-Gmpid": "1:713239656559:android:f9e37753e9ee7324cb759a",
-                "X-Firebase-Client": "H4sIAAAAAAAA_6tWykhNLCpJSk0sKVayio7VUSpLLSrOzM9TslIyUqoFAFyivEQfAAAA",
-                "X-Client-Version": "Android/Fallback/X22003001/FirebaseCore-Android",
-                "User-Agent": "Dalvik/2.1.0 (Linux; U; Android 15;)",
-                "X-Android-Package": "ai.generated.art.maker.image.picture.photo.generator.painting",
-                "Content-Type": "application/json",
-            }
+            headers = self._android_headers()
 
             payload = {"clientType": "CLIENT_TYPE_ANDROID"}
 
@@ -113,6 +129,83 @@ class ArtaAPI:
         except Exception as e:
             logger.error(f"Unexpected error generating auth token: {e}")
             return None
+
+    def _refresh_id_token(self) -> Optional[str]:
+        """
+        Exchange a stored refresh token for a fresh Firebase ID token.
+        Returns the new id_token and rotates the stored refresh token.
+        """
+        if not self.refresh_token:
+            return None
+        try:
+            # securetoken expects form-urlencoded body; drop the JSON
+            # content-type that _android_headers() sets for the signup call.
+            refresh_headers = {
+                k: v for k, v in self._android_headers().items()
+                if k.lower() != "content-type"
+            }
+            resp = requests.post(
+                self.refresh_url,
+                params={"key": self.api_key},
+                data={
+                    "grant_type": "refresh_token",
+                    "refresh_token": self.refresh_token,
+                },
+                headers=refresh_headers,
+                timeout=15,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            self._cached_id_token = data.get("id_token")
+            # Refresh tokens may rotate; keep the latest one.
+            new_refresh = data.get("refresh_token")
+            if new_refresh:
+                self.refresh_token = new_refresh
+            expires_in = int(data.get("expires_in", 3600))
+            self._cached_token_expiry = time.time() + expires_in
+            logger.info(
+                "Refreshed Arta ID token via stored refresh token "
+                "(user_id=%s, expires_in=%ss)",
+                data.get("user_id", "?"),
+                expires_in,
+            )
+            return self._cached_id_token
+        except Exception as e:
+            logger.error(f"Error refreshing Arta ID token: {e}")
+            return None
+
+    def _get_id_token(self) -> Optional[str]:
+        """
+        Resolve a Firebase ID token to authenticate with the Arta backend.
+
+        Preference order:
+          1. A cached token that is still valid.
+          2. A registered account via ARTA_REFRESH_TOKEN (long-lived, auto-refreshed).
+          3. A static ARTA_AUTH_TOKEN (short-lived, ~1h, not refreshable).
+          4. Anonymous Firebase signup (fallback; Arta currently rejects these).
+
+        Arta's backend started rejecting anonymous tokens (HTTP 401, error_code
+        258) around mid-June 2026, so a registered refresh token is required for
+        working image generation until/unless that changes.
+        """
+        if self._cached_id_token and time.time() < self._cached_token_expiry - _TOKEN_REFRESH_MARGIN:
+            return self._cached_id_token
+
+        if self.refresh_token:
+            token = self._refresh_id_token()
+            if token:
+                return token
+
+        if self._static_id_token:
+            self._cached_id_token = self._static_id_token
+            self._cached_token_expiry = time.time() + 3300
+            return self._static_id_token
+
+        token = self.generate_auth_token()
+        if token:
+            self._cached_id_token = token
+            self._cached_token_expiry = time.time() + 3300
+        return token
 
     def generate_image(
         self,
@@ -142,16 +235,17 @@ class ArtaAPI:
             if sanitized_prompt != prompt:
                 logger.info(f"Sanitized prompt: '{prompt}' -> '{sanitized_prompt}'")
 
-            # Generate auth token
-            token = self.generate_auth_token()
+            # Obtain an authentication token (registered refresh token preferred;
+            # falls back to anonymous Firebase signup).
+            token = self._get_id_token()
             if not token:
-                logger.error("Failed to generate authentication token")
+                logger.error("Failed to obtain Arta authentication token")
                 return None
 
-            # Validate style
+            # Validate style - "Flux" is always a valid default
             if style not in self.styles:
-                logger.warning(f"Invalid style '{style}', using default 'SDXL 1.0'")
-                style = "SDXL 1.0"
+                logger.warning(f"Invalid style '{style}', using default 'Flux'")
+                style = "Flux"
 
             # Validate ratio
             if ratio not in self.ratios:
@@ -193,12 +287,21 @@ class ArtaAPI:
 
         except requests.exceptions.RequestException as e:
             response_body = ""
+            status_code = None
             if e.response is not None:
+                status_code = e.response.status_code
                 try:
                     response_body = e.response.text[:500]
                 except Exception:
                     pass
             logger.error(f"Error generating image: {e} | Response: {response_body}")
+            if status_code == 401 and "258" in response_body:
+                logger.error(
+                    "Arta rejected the auth token (error_code 258). Anonymous "
+                    "Firebase tokens are no longer accepted by Arta's backend "
+                    "(changed ~mid-June 2026). Set ARTA_REFRESH_TOKEN to a "
+                    "registered account token to restore image generation."
+                )
             return None
         except Exception as e:
             logger.error(f"Unexpected error generating image: {e}")

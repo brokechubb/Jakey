@@ -416,6 +416,13 @@ except:
 
 # Arta API Configuration (for image generation)
 ARTA_API_KEY = os.getenv("ARTA_API_KEY")
+# Optional: a Firebase refresh token for a registered Arta account. When set,
+# image generation authenticates as that account instead of an anonymous user
+# (Arta's backend now rejects anonymous tokens - see ai/arta.py).
+# Obtain one via scripts/get_arta_token.py (sign in with a Google account).
+ARTA_REFRESH_TOKEN = os.getenv("ARTA_REFRESH_TOKEN", "").strip()
+# Optional: a raw Firebase ID token to use directly (short-lived, ~1h).
+ARTA_AUTH_TOKEN = os.getenv("ARTA_AUTH_TOKEN", "").strip()
 
 # AI Temperature Configuration
 # Controls randomness/creativity (0.0 = deterministic, 2.0 = very creative)

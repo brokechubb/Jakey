@@ -6322,8 +6322,10 @@ class JakeyBot(commands.Bot):
                         f"**🎨 Generating image...**\n\n**Prompt:** {prompt}\n\n*This may take a few seconds...* 🎨",
                     )
 
-                    # Generate image using the image generator
-                    image_path = await self.image_generator.generate_image(prompt)
+                    # Generate image using the image generator (sync -> run in thread)
+                    image_path = await asyncio.to_thread(
+                        self.image_generator.generate_image, prompt
+                    )
 
                     if image_path:
                         await self._safe_send_message(

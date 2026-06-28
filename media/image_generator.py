@@ -23,9 +23,9 @@ class ImageGenerator:
 
             if self.api is not None and hasattr(self.api, 'get_available_styles'):
                 available_styles = self.api.get_available_styles()
-                style = model if model in available_styles else "SDXL 1.0"
+                style = model if model in available_styles else "Flux"
             else:
-                style = "SDXL 1.0"
+                style = "Flux"
 
             if self.api is not None and hasattr(self.api, 'generate_image'):
                 image_url = self.api.generate_image(
@@ -65,7 +65,7 @@ class ImageGenerator:
             styles = self.api.get_available_styles()
             if styles:
                 return styles
-        return ["SDXL 1.0"]
+        return ["Flux"]
 
 
 image_generator = ImageGenerator()
