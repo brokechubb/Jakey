@@ -1,3 +1,5 @@
+import base64
+import json
 import re
 import time
 from typing import List, Optional
@@ -8,30 +10,44 @@ from utils.logging_config import get_logger
 
 logger = get_logger(__name__)
 
-# Firebase ID tokens live ~1 hour. Refresh a bit early to be safe.
-_TOKEN_REFRESH_MARGIN = 300  # seconds
+# Refresh the JWT a little before it actually expires.
+_TOKEN_REFRESH_MARGIN = 60  # seconds
+
+
+def _jwt_exp(token: str) -> float:
+    """Extract the `exp` claim from a JWT (epoch seconds). 0 if unparseable."""
+    try:
+        payload = token.split(".")[1]
+        payload += "=" * (-len(payload) % 4)
+        return float(json.loads(base64.urlsafe_b64decode(payload)).get("exp", 0))
+    except Exception:
+        return 0.0
 
 
 class ArtaAPI:
+    """Client for the Arta web API (api.ai-arta.com).
+
+    Note: Arta's old mobile/anonymous endpoint (img-gen-prod.ai-arta.com) was
+    deprecated in mid-2026 (anonymous Firebase tokens are rejected with 401 /
+    error_code 258). The web API at api.ai-arta.com is the supported path and
+    requires a registered-account JWT.
+    """
+
+    BASE_URL = "https://api.ai-arta.com/v1"
+    # Default generation model used by the web client.
+    DEFAULT_MODEL = "generation_model_flux_2"
+
     def __init__(self):
-        self.base_url = "https://img-gen-prod.ai-arta.com/api/v1"
-        self.auth_url = (
-            "https://www.googleapis.com/identitytoolkit/v3/relyingparty/signupNewUser"
-        )
-        self.refresh_url = "https://securetoken.googleapis.com/v1/token"
-        from config import ARTA_API_KEY, ARTA_REFRESH_TOKEN, ARTA_AUTH_TOKEN
+        from config import ARTA_JWT, ARTA_REFRESH_COOKIE
 
-        self.api_key = ARTA_API_KEY
-        self.refresh_token = ARTA_REFRESH_TOKEN or None
-        # A raw ID token is short lived (~1h). Treat it like an anonymous token
-        # that we cannot refresh, so prefer a refresh token when available.
-        self._static_id_token = ARTA_AUTH_TOKEN or None
+        self._static_jwt = ARTA_JWT or None
+        self._refresh_cookie = ARTA_REFRESH_COOKIE or None
 
-        # Cached Firebase ID token + expiry (epoch seconds)
-        self._cached_id_token: Optional[str] = None
-        self._cached_token_expiry: float = 0.0
+        # Cached access JWT + expiry (epoch seconds).
+        self._cached_jwt: Optional[str] = None
+        self._cached_jwt_exp: float = 0.0
 
-        # Available styles — fetched dynamically from the API (May 2026)
+        # Artistic styles supported by the web client (style -> model preset).
         self.styles = [
             "3D Logo", "3D Logo 2", "3d Render Style",
             "Abstract Logo", "Abstract Logo 2",
@@ -76,136 +92,87 @@ class ArtaAPI:
             "Trash Polka",
             "Vincent Van Gogh",
             "Watercolor",
-            "our_hunyuan_t2i", "our_hunyuan_t2i_1", "our_hunyuan_t2i_2", "our_hunyuan_t2i_3",
-            "qa_t2i_test_gpt_image_2_v3", "qa_t2i_test_gpt_image_2_v5",
-            "qa_t2i_test_gpt_image_2_v6", "qa_t2i_test_gpt_image_2_v7",
-            "test_qa_t2i_our_flux2_klein_4b_1", "test_qa_t2i_our_flux2_klein_9b_1",
         ]
 
-        # Available ratios from the arta.go file
         self.ratios = [
-            "1:1",
-            "2:3",
-            "3:2",
-            "3:4",
-            "4:3",
-            "9:16",
-            "16:9",
-            "9:21",
-            "21:9",
+            "1:1", "2:3", "3:2", "3:4", "4:3", "9:16", "16:9", "9:21", "21:9",
         ]
 
-    def _android_headers(self) -> dict:
-        """Android attestation headers required by the Firebase Android API key."""
-        return {
-            "X-Android-Cert": "ADC09FCA89A2CE4D0D139031A2A587FA87EE4155",
-            "X-Firebase-Gmpid": "1:713239656559:android:f9e37753e9ee7324cb759a",
-            "X-Firebase-Client": "H4sIAAAAAAAA_6tWykhNLCpJSk0sKVayio7VUSpLLSrOzM9TslIyUqoFAFyivEQfAAAA",
-            "X-Client-Version": "Android/Fallback/X22003001/FirebaseCore-Android",
-            "User-Agent": "Dalvik/2.1.0 (Linux; U; Android 15;)",
-            "X-Android-Package": "ai.generated.art.maker.image.picture.photo.generator.painting",
-            "Content-Type": "application/json",
-        }
+    # ------------------------------------------------------------------ auth
 
-    def generate_auth_token(self) -> Optional[str]:
+    def _refresh_jwt(self) -> Optional[str]:
+        """Exchange the refresh cookie for a fresh access JWT.
+
+        The web client calls POST /v1/token/refresh with an empty body and
+        `withCredentials` (cookies); it returns {"access_token": "..."}.
         """
-        Generate an authentication token using Firebase
-        """
-        try:
-            url = f"{self.auth_url}?key={self.api_key}"
-            headers = self._android_headers()
-
-            payload = {"clientType": "CLIENT_TYPE_ANDROID"}
-
-            response = requests.post(url, headers=headers, json=payload, timeout=15)
-            response.raise_for_status()
-
-            data = response.json()
-            return data.get("idToken")
-
-        except requests.exceptions.RequestException as e:
-            logger.error(f"Error generating auth token: {e}")
-            return None
-        except Exception as e:
-            logger.error(f"Unexpected error generating auth token: {e}")
-            return None
-
-    def _refresh_id_token(self) -> Optional[str]:
-        """
-        Exchange a stored refresh token for a fresh Firebase ID token.
-        Returns the new id_token and rotates the stored refresh token.
-        """
-        if not self.refresh_token:
+        if not self._refresh_cookie:
             return None
         try:
-            # securetoken expects form-urlencoded body; drop the JSON
-            # content-type that _android_headers() sets for the signup call.
-            refresh_headers = {
-                k: v for k, v in self._android_headers().items()
-                if k.lower() != "content-type"
+            headers = {
+                "accept": "application/json, text/plain, */*",
+                "origin": "https://app.ai-arta.com",
+                "referer": "https://app.ai-arta.com/",
+                "cookie": self._refresh_cookie,
             }
+            # Send the current (possibly expired) JWT too; the web client's
+            # axios interceptor attaches it to every request.
+            if self._cached_jwt:
+                headers["authorization"] = self._cached_jwt
+
             resp = requests.post(
-                self.refresh_url,
-                params={"key": self.api_key},
-                data={
-                    "grant_type": "refresh_token",
-                    "refresh_token": self.refresh_token,
-                },
-                headers=refresh_headers,
-                timeout=15,
+                f"{self.BASE_URL}/token/refresh",
+                headers=headers,
+                json={},
+                timeout=30,
             )
-            resp.raise_for_status()
-            data = resp.json()
-            self._cached_id_token = data.get("id_token")
-            # Refresh tokens may rotate; keep the latest one.
-            new_refresh = data.get("refresh_token")
-            if new_refresh:
-                self.refresh_token = new_refresh
-            expires_in = int(data.get("expires_in", 3600))
-            self._cached_token_expiry = time.time() + expires_in
-            logger.info(
-                "Refreshed Arta ID token via stored refresh token "
-                "(user_id=%s, expires_in=%ss)",
-                data.get("user_id", "?"),
-                expires_in,
-            )
-            return self._cached_id_token
+            if resp.status_code != 200:
+                logger.error(
+                    "Arta token refresh failed: HTTP %s %s",
+                    resp.status_code,
+                    resp.text[:200],
+                )
+                return None
+            token = resp.json().get("access_token")
+            if not token:
+                logger.error("Arta token refresh returned no access_token")
+                return None
+            self._set_cached_jwt(token)
+            logger.info("Refreshed Arta access JWT via refresh cookie")
+            return token
         except Exception as e:
-            logger.error(f"Error refreshing Arta ID token: {e}")
+            logger.error(f"Error refreshing Arta JWT: {e}")
             return None
 
-    def _get_id_token(self) -> Optional[str]:
-        """
-        Resolve a Firebase ID token to authenticate with the Arta backend.
+    def _set_cached_jwt(self, token: str) -> None:
+        self._cached_jwt = token
+        exp = _jwt_exp(token)
+        self._cached_jwt_exp = exp if exp else (time.time() + 1800)
 
-        Preference order:
-          1. A cached token that is still valid.
-          2. A registered account via ARTA_REFRESH_TOKEN (long-lived, auto-refreshed).
-          3. A static ARTA_AUTH_TOKEN (short-lived, ~1h, not refreshable).
-          4. Anonymous Firebase signup (fallback; Arta currently rejects these).
+    def _get_jwt(self) -> Optional[str]:
+        """Resolve a valid access JWT, refreshing when possible."""
+        if (
+            self._cached_jwt
+            and self._cached_jwt_exp - time.time() > _TOKEN_REFRESH_MARGIN
+        ):
+            return self._cached_jwt
 
-        Arta's backend started rejecting anonymous tokens (HTTP 401, error_code
-        258) around mid-June 2026, so a registered refresh token is required for
-        working image generation until/unless that changes.
-        """
-        if self._cached_id_token and time.time() < self._cached_token_expiry - _TOKEN_REFRESH_MARGIN:
-            return self._cached_id_token
-
-        if self.refresh_token:
-            token = self._refresh_id_token()
+        if self._refresh_cookie:
+            token = self._refresh_jwt()
             if token:
                 return token
 
-        if self._static_id_token:
-            self._cached_id_token = self._static_id_token
-            self._cached_token_expiry = time.time() + 3300
-            return self._static_id_token
+        if self._static_jwt:
+            self._set_cached_jwt(self._static_jwt)
+            return self._static_jwt
 
-        token = self.generate_auth_token()
-        if token:
-            self._cached_id_token = token
-            self._cached_token_expiry = time.time() + 3300
-        return token
+        logger.error(
+            "No Arta credentials configured. Set ARTA_JWT (access token) or "
+            "ARTA_REFRESH_COOKIE (from scripts/get_arta_token.py) in .env."
+        )
+        return None
+
+    # ------------------------------------------------------------- generation
 
     def generate_image(
         self,
@@ -215,171 +182,138 @@ class ArtaAPI:
         negative_prompt: str = "",
         count: str = "1",
         steps: str = "40",
+        model: str = DEFAULT_MODEL,
     ) -> Optional[str]:
-        """
-        Generate an image using Arta API and return the image URL
-        """
+        """Generate an image and return its URL."""
         try:
-            # Sanitize prompt to remove special characters that might cause API errors
-            # More comprehensive sanitization that preserves common punctuation but removes problematic characters
-            sanitized_prompt = re.sub(
-                r"[\x00-\x1f\x7f-\x9f]", "", prompt
-            )  # Remove control characters
-            sanitized_prompt = re.sub(
-                r"[^\w\s.,!?\'\"@#\$%\^&*()\[\]{}\-:;/\\]", " ", sanitized_prompt
-            )  # Keep common chars
-            sanitized_prompt = re.sub(
-                r"\s+", " ", sanitized_prompt
-            ).strip()  # Normalize whitespace
-
+            sanitized_prompt = re.sub(r"[\x00-\x1f\x7f-\x9f]", "", prompt)
+            sanitized_prompt = re.sub(r"\s+", " ", sanitized_prompt).strip()
             if sanitized_prompt != prompt:
                 logger.info(f"Sanitized prompt: '{prompt}' -> '{sanitized_prompt}'")
 
-            # Obtain an authentication token (registered refresh token preferred;
-            # falls back to anonymous Firebase signup).
-            token = self._get_id_token()
-            if not token:
-                logger.error("Failed to obtain Arta authentication token")
+            jwt = self._get_jwt()
+            if not jwt:
                 return None
 
-            # Validate style - "Flux" is always a valid default
             if style not in self.styles:
                 logger.warning(f"Invalid style '{style}', using default 'Flux'")
                 style = "Flux"
-
-            # Validate ratio
             if ratio not in self.ratios:
                 logger.warning(f"Invalid ratio '{ratio}', using default '1:1'")
                 ratio = "1:1"
 
-            # Prepare the image generation request
-            url = f"{self.base_url}/text2image"
             headers = {
-                "Authorization": token,
-                "User-Agent": "AiArt/4.18.6 okHttp/4.12.0 Android R",
+                "authorization": jwt,
+                "accept": "application/json, text/plain, */*",
+                "origin": "https://app.ai-arta.com",
+                "referer": "https://app.ai-arta.com/",
             }
-
-            # Prepare form data as a dictionary (requests will handle multipart encoding)
-            data = {
+            # Multipart form data (matches the web client).
+            fields = {
                 "prompt": sanitized_prompt,
                 "negative_prompt": negative_prompt,
+                "strength": "0.9",
                 "style": style,
-                "images_num": count,
-                "cfg_scale": "7",
-                "steps": steps,
+                "model": model,
                 "aspect_ratio": ratio,
+                "images_num": count,
             }
+            files = {k: (None, str(v)) for k, v in fields.items()}
 
-            # Make the initial request to start image generation
-            response = requests.post(url, headers=headers, data=data, timeout=30)
-            response.raise_for_status()
+            resp = requests.post(
+                f"{self.BASE_URL}/generation/t2i",
+                headers=headers,
+                files=files,
+                timeout=30,
+            )
+            resp.raise_for_status()
+            data = resp.json()
 
-            status_data = response.json()
-            record_id = status_data.get("record_id")
-
+            record_id = data.get("record_id")
             if not record_id:
-                logger.error("Failed to get record_id from image generation request")
+                logger.error(f"No record_id in generation response: {data}")
                 return None
 
-            # Poll for image generation status
-            image_url = self._poll_for_image(record_id, token)
-            return image_url
+            credits = data.get("credits")
+            if credits is not None:
+                logger.info(
+                    f"Arta generation queued (record_id={record_id}, "
+                    f"credits remaining={credits})"
+                )
+            else:
+                logger.info(f"Arta generation queued (record_id={record_id})")
+
+            return self._poll_for_image(record_id, jwt)
 
         except requests.exceptions.RequestException as e:
-            response_body = ""
-            status_code = None
+            body = ""
             if e.response is not None:
-                status_code = e.response.status_code
                 try:
-                    response_body = e.response.text[:500]
+                    body = e.response.text[:500]
                 except Exception:
                     pass
-            logger.error(f"Error generating image: {e} | Response: {response_body}")
-            if status_code == 401 and "258" in response_body:
+            logger.error(f"Error generating image: {e} | Response: {body}")
+            if e.response is not None and e.response.status_code == 401:
                 logger.error(
-                    "Arta rejected the auth token (error_code 258). Anonymous "
-                    "Firebase tokens are no longer accepted by Arta's backend "
-                    "(changed ~mid-June 2026). Set ARTA_REFRESH_TOKEN to a "
-                    "registered account token to restore image generation."
+                    "Arta rejected the JWT (401). The token is missing/expired. "
+                    "Re-run scripts/get_arta_token.py to refresh credentials."
                 )
             return None
         except Exception as e:
             logger.error(f"Unexpected error generating image: {e}")
             return None
 
-    def _poll_for_image(self, record_id: str, token: str) -> Optional[str]:
-        """
-        Poll for image generation status and return the image URL when ready
-        """
-        url = f"{self.base_url}/text2image/{record_id}/status"
+    def _poll_for_image(self, record_id: str, jwt: str) -> Optional[str]:
+        """Poll /generation/get_orders until the record completes."""
         headers = {
-            "Authorization": token,
-            "User-Agent": "AiArt/3.23.12 okHttp/4.12.0 Android VANILLA_ICE_CREAM",
+            "authorization": jwt,
+            "accept": "application/json, text/plain, */*",
+            "origin": "https://app.ai-arta.com",
+            "referer": "https://app.ai-arta.com/",
         }
+        url = f"{self.BASE_URL}/generation/get_orders"
 
-        # Poll for up to 5 minutes (300 seconds)
-        max_wait_time = 300
-        poll_interval = 5
-        start_time = time.time()
+        max_wait = 300
+        interval = 5
+        deadline = time.time() + max_wait
 
-        while time.time() - start_time < max_wait_time:
+        while time.time() < deadline:
             try:
-                response = requests.get(url, headers=headers, timeout=15)
-                response.raise_for_status()
-
-                status_data = response.json()
-                status = status_data.get("status", "").upper()
-
-                if status == "DONE":
-                    # Image generation complete, return the first image URL
-                    images = status_data.get("response", [])
-                    if images:
-                        return images[0].get("url")
-                    else:
-                        logger.error("No images found in response")
+                resp = requests.get(url, headers=headers, timeout=15)
+                resp.raise_for_status()
+                orders = resp.json().get("orders", [])
+                for order in orders:
+                    if order.get("generation_id") != record_id:
+                        continue
+                    status = (order.get("order_status") or "").upper()
+                    if status == "DONE":
+                        result = order.get("order_result") or []
+                        if result and result[0].get("url"):
+                            return result[0]["url"]
+                        logger.error("Order DONE but no image URL in result")
                         return None
-
-                elif status in ["FAILED", "ERROR"]:
-                    # Image generation failed
-                    error_details = status_data.get("detail", [])
-                    if error_details:
-                        error_msg = error_details[0].get("msg", "Unknown error")
-                        logger.error(f"Image generation failed: {error_msg}")
-                    else:
-                        logger.error("Image generation failed with no details")
-                    return None
-
-                elif status in ["QUEUED", "PROCESSING", "IN_QUEUE", "IN_PROGRESS"]:
-                    # Still processing, wait and poll again
-                    logger.info(f"Image generation status: {status}, waiting...")
-                    time.sleep(poll_interval)
-                    continue
-
-                else:
-                    # Unknown status
-                    logger.warning(f"Unknown image generation status: {status}")
-                    time.sleep(poll_interval)
-                    continue
-
+                    if status in ("FAILED", "ERROR"):
+                        logger.error(f"Arta generation failed: {status}")
+                        return None
+                    logger.info(f"Arta generation status: {status}, waiting...")
+                    break
+                time.sleep(interval)
             except requests.exceptions.RequestException as e:
-                logger.error(f"Error polling for image status: {e}")
-                time.sleep(poll_interval)
-                continue
+                logger.error(f"Error polling Arta order status: {e}")
+                time.sleep(interval)
             except Exception as e:
-                logger.error(f"Unexpected error polling for image status: {e}")
-                time.sleep(poll_interval)
-                continue
+                logger.error(f"Unexpected error polling Arta order: {e}")
+                time.sleep(interval)
 
-        # Timeout reached
-        logger.error("Image generation timed out")
+        logger.error("Arta image generation timed out")
         return None
 
+    # ----------------------------------------------------------------- misc
+
     def get_available_styles(self) -> List[str]:
-        """Get list of available artistic styles"""
         return self.styles.copy()
 
     def get_available_ratios(self) -> List[str]:
-        """Get list of available aspect ratios"""
         return self.ratios.copy()
 
 
