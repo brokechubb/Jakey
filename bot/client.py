@@ -141,26 +141,14 @@ JSON_TOOL_CALL_PATTERN = re.compile(
     re.DOTALL | re.IGNORECASE,
 )
 GAME_TOOL_TRIGGERS = {
-    "play_slots": ["spin slot", "play slot", "slot machine", "roll slot", "spin the", "slot"],
-    "play_limbo": ["play limbo", "limbo game", "limbo"],
-    "play_coin_flip_streak": ["flip coin", "coin flip", "flip coins", "heads or tails"],
-    "play_hilo": ["hilo higher", "hilo lower", "play hilo", "hi lo"],
-    "play_rps": ["rps rock", "rps paper", "rps scissors", "rock paper scissors", "play rps"],
-    "play_blackjack": ["play blackjack", "blackjack duel", "blackjack game"],
-    "play_mines": ["play mines", "mines game", "mines 1", "mines 2", "mines 3", "mines 4", "mines 5", "mines 6", "mines 7", "mines 8", "mines picks"],
-    "start_word_scramble": ["scramble a word", "word scramble", "unscramble", "scramble game", "start scramble"],
-    "start_math_blitz": ["math blitz", "math game", "math problem game"],
-    "start_riddle": ["give me a riddle", "riddle me", "riddle game", "tell me a riddle", "ask me a riddle"],
     "play_trivia": ["trivia question", "play trivia", "ask me a trivia", "give me a trivia"],
     "start_trivia_session": ["trivia session", "rounds of trivia", "round of trivia", "trivia game", "trivia round"],
 }
 
 # Tools blocked in DMs — games and anything that involves tipping/crypto
 DM_BLOCKED_TOOLS = {
-    # Games
-    "play_slots", "play_limbo", "play_coin_flip_streak", "play_hilo",
-    "play_rps", "play_blackjack", "play_mines", "start_word_scramble",
-    "start_math_blitz", "start_riddle", "play_trivia", "start_trivia_session",
+    # Trivia games (still blocked in DMs)
+    "play_trivia", "start_trivia_session",
     "generate_keno_numbers",
     # Tipping / crypto
     "tip_user", "fattips_get_balance", "fattips_send_tip", "fattips_send_batch_tip",
@@ -1312,17 +1300,10 @@ class JakeyBot(commands.Bot):
               "too fast", "blocked", "restricted", "quota", "usage", "status"],
              {"get_user_rate_limit_status", "get_system_rate_limit_stats", "reset_user_rate_limits"}),
             # Games
-            (["keno", "trivia", "game", "play", "question", "quiz", "gamble",
-              "bet", "betting", "wager", "odds", "roll", "dice", "spin", "slots",
-              "lottery", "lotto", "pick", "numbers", "jackpot", "pot", "winnings",
-              "winner", "lose", "lost", "won", "round", "next question",
-              "challenge", "duel", "compete", "points", "score", "leaderboard",
-              "slot machine", "reel", "limbo", "crash", "coin flip", "heads",
-              "tails", "streak", "scramble", "unscramble", "word game",
-              "math", "solve", "riddle", "puzzle", "brain teaser"],
-             {"generate_keno_numbers", "play_trivia", "start_trivia_session",
-              "play_slots", "play_limbo", "play_coin_flip_streak",
-              "start_word_scramble", "start_math_blitz", "start_riddle"}),
+            (["keno", "trivia", "game", "play", "question", "quiz",
+              "round", "next question",
+              "leaderboard"],
+             {"generate_keno_numbers", "play_trivia", "start_trivia_session"}),
             # Legacy tip.cc
             (["tip.cc", "tipcc", "bonus", "airdrop",
               "free coins", "faucet", "claim", "giveaway", "give away", "drop"],
@@ -1343,10 +1324,8 @@ class JakeyBot(commands.Bot):
         ]
         if any(kw in msg for kw in inquiry_keywords):
             game_tools = {
-                "play_slots", "play_limbo", "play_coin_flip_streak", "play_hilo",
-                "play_rps", "play_blackjack", "play_mines", "play_trivia",
-                "start_trivia_session", "start_word_scramble", "start_math_blitz",
-                "start_riddle", "generate_keno_numbers"
+                "play_trivia",
+                "start_trivia_session", "generate_keno_numbers"
             }
             wanted = wanted - game_tools
 
@@ -1967,8 +1946,10 @@ class JakeyBot(commands.Bot):
                         logger.error(f"Error checking trivia answer: {e}")
 
         # MINI-GAME ANSWER CHECKING (word scramble, math blitz, riddle)
+        from config import MINI_GAMES_ENABLED
         if (
-            hasattr(self.tool_manager, "mini_games")
+            MINI_GAMES_ENABLED
+            and hasattr(self.tool_manager, "mini_games")
             and not message.author.bot
             and hasattr(message, "channel")
         ):
@@ -2903,16 +2884,6 @@ class JakeyBot(commands.Bot):
                             # Track game tools that post directly to the channel
                             # BUT only if they actually executed (not blocked by guard)
                             if function_name in (
-                                "start_word_scramble",
-                                "start_math_blitz",
-                                "start_riddle",
-                                "play_slots",
-                                "play_limbo",
-                                "play_coin_flip_streak",
-                                "play_hilo",
-                                "play_rps",
-                                "play_blackjack",
-                                "play_mines",
                                 "play_trivia",
                                 "start_trivia_session",
                             ) and not str(result).startswith("⚠️ Skipped"):

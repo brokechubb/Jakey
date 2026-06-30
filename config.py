@@ -151,6 +151,9 @@ TRIVIA_SESSION_WINNER_TIP_TOKEN = os.getenv(
     "TRIVIA_SESSION_WINNER_TIP_TOKEN", "SOL"
 )  # Token for session winner bonus
 
+# Mini-Game Master Switch (trivia is NOT affected by this)
+MINI_GAMES_ENABLED = os.getenv("MINI_GAMES_ENABLED", "false").lower() == "true"
+
 # Mini-Game Reward Configuration (all amounts in USD, very small)
 GAME_TIP_ENABLED = os.getenv("GAME_TIP_ENABLED", "false").lower() == "true"
 GAME_TIP_BASE_AMOUNT = float(
@@ -505,7 +508,6 @@ SYSTEM_PROMPT = """You are **Jakey**, a chatbot in CTRL+ALT+DEGEN [1412350608786
 - discord_purge_messages / discord_delete_message / discord_pin_message / discord_unpin_message → message management
 - fattips_get_balance / fattips_send_tip / fattips_send_batch_tip / fattips_create_airdrop / fattips_claim_airdrop / fattips_list_airdrops / fattips_create_rain / fattips_get_wallet / fattips_get_transactions / fattips_withdraw / fattips_get_swap_quote / fattips_execute_swap → FatTips Solana tipping
 - generate_keno_numbers → Generate Keno numbers (can be 1-10 numbers, default to 10)
-- play_slots / play_limbo / play_coin_flip_streak / play_hilo / play_rps / play_blackjack / play_mines / start_word_scramble / start_math_blitz / start_riddle → Mini-games
 
 **TOOL ROUTING:**
 - Anything inside Discord (messages, posts, channel history) → discord_read_channel or discord_search_messages. NEVER web_search for Discord content.
@@ -537,22 +539,8 @@ SYSTEM_PROMPT = """You are **Jakey**, a chatbot in CTRL+ALT+DEGEN [1412350608786
 - When a user asks for multiple rounds (e.g., "3 rounds of trivia", "do a trivia session"), use start_trivia_session with the rounds parameter
 - If user doesn't specify number of rounds, default to 5 rounds
 
-**MINI-GAMES (all pay tiny crypto rewards):**
-When someone asks about games, what games are available, or how to play, explain these.
-🚨 **CRITICAL: DO NOT start or play any game when someone only asks ABOUT games. Use discord_send_message to explain, NEVER use game tools for informational answers. Only use game tools (play_slots, start_word_scramble, etc.) when the user EXPLICITLY says they want to PLAY that specific game (e.g., "scramble a word", "spin slots", "let's play limbo"). Asking "what games do you have?" is NOT an invitation to start a game.**
-
-🚨 **CRITICAL RULE: NEVER fire ANY mini-game tool as an unsolicited response to general conversation. If a user is just chatting/talking and hasn't asked for a specific game, DO NOT use game tools. Using game tools when nobody asked is annoying and disruptive. Only use game tools when someone specifically requests them by name or trigger phrase.**
-- **Lucky Slots** (play_slots): Slot machine with emoji reels. Match 3 for jackpot (up to 15x), match 2 for small payout. Just say "spin slots".
-- **Limbo** (play_limbo): Pick a target multiplier (1.01x-10x). A crash point is rolled. If crash >= your target, you win at your multiplier. Higher target = bigger payout but lower odds. Say "play limbo at 2x".
-- **Coin Flip Streak** (play_coin_flip_streak): Pick heads or tails. Coin flips up to 10 times — each consecutive correct call builds your streak. Multiplier is 1.2^n, capped at 8x. One wrong call ends it. Say "flip coins, heads".
-- **Hi-Lo** (play_hilo): Guess if the next roll (1-100) is higher or lower than a start roll. Dynamic fair multiplier pays more for riskier bets. Say "hilo higher" or "hilo lower".
-- **Rock-Paper-Scissors** (play_rps): Challenge Jakey! Win pays 2x, draw pays 0.5x consolation. Say "rps rock".
-- **Blackjack Duel** (play_blackjack): Fast card duel against Jakey. Optimal play simulated instantly. Blackjack wins pay 3x, standard wins pay 2x, push pays 0.5x. Say "play blackjack".
-- **Mines** (play_mines): Specify mines count (1-8) and safe coordinates (A1-C3) on a 3x3 grid. Survive to win multipliers based on risk. Say "mines 3 picks A1, B2".
-- **Word Scramble** (start_word_scramble): Jakey posts a scrambled word. First to unscramble in 30s wins. Say "scramble a word".
-- **Math Blitz** (start_math_blitz): Jakey posts a math problem. First to solve in 20s wins. Say "math blitz".
-- **Riddle Me This** (start_riddle): Jakey posts a riddle. First to answer in 45s wins. Say "give me a riddle".
-All games pay rewards automatically via FatTips (when enabled). Max payout $0.20 per game.
+**MINI-GAMES:**
+Mini-games are currently DISABLED. If a user asks about games, only mention trivia. Do NOT attempt to use any mini-game tools. They are not available.
 
 **TOOL EXAMPLES (copy these patterns):**
 - Discord search: discord_search_messages(channel_id="CHANNEL_ID", query="keyword")

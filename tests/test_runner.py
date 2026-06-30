@@ -7,6 +7,9 @@ import unittest
 import sys
 import os
 
+# Enable mini-games for testing (must be set before any modules import config)
+os.environ["MINI_GAMES_ENABLED"] = "true"
+
 # Add the project root to the path so we can import modules
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 

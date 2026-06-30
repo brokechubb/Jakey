@@ -14,7 +14,7 @@ import yfinance as yf
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from config import COINMARKETCAP_API_KEY, MCP_MEMORY_ENABLED, SEARXNG_URL
+from config import COINMARKETCAP_API_KEY, MCP_MEMORY_ENABLED, MINI_GAMES_ENABLED, SEARXNG_URL
 
 from .discord_tools import DiscordTools
 
@@ -325,7 +325,7 @@ class ToolManager:
 
     def get_available_tools(self) -> List[Dict]:
         """Return the list of available tools in OpenAI function calling format"""
-        return [
+        tools = [
             {
                 "type": "function",
                 "function": {
@@ -1876,6 +1876,17 @@ class ToolManager:
                 },
             },
         ]
+
+        if not MINI_GAMES_ENABLED:
+            _disabled_mini_games = {
+                "play_slots", "play_limbo",
+                "play_coin_flip_streak", "play_hilo", "play_rps",
+                "play_blackjack", "play_mines", "start_word_scramble",
+                "start_math_blitz", "start_riddle"
+            }
+            tools = [t for t in tools if t.get("function", {}).get("name") not in _disabled_mini_games]
+
+        return tools
 
     def remember_user_info(
         self, user_id: str, information_type: str, information: str
@@ -3545,6 +3556,8 @@ class ToolManager:
 
     async def play_slots(self, channel_id: str, user_id: str = "") -> str:
         """Spin the slot machine and post results to channel."""
+        if not MINI_GAMES_ENABLED:
+            return "Mini-games are currently disabled."
         if not self._check_rate_limit("play_slots"):
             return "\u23f0 Rate limit exceeded. Wait a moment before spinning again."
 
@@ -3588,6 +3601,8 @@ class ToolManager:
         self, channel_id: str, target_multiplier: float = 2.0, user_id: str = ""
     ) -> str:
         """Limbo game — pick a target, crash point determines win/loss."""
+        if not MINI_GAMES_ENABLED:
+            return "Mini-games are currently disabled."
         if not self._check_rate_limit("play_limbo"):
             return "\u23f0 Rate limit exceeded. Wait a moment."
 
@@ -3626,6 +3641,8 @@ class ToolManager:
         self, channel_id: str, choice: str, user_id: str = ""
     ) -> str:
         """Coin flip streak game — consecutive correct calls build multiplier."""
+        if not MINI_GAMES_ENABLED:
+            return "Mini-games are currently disabled."
         if not self._check_rate_limit("play_coin_flip_streak"):
             return "\u23f0 Rate limit exceeded. Wait a moment."
 
@@ -3669,6 +3686,8 @@ class ToolManager:
 
     async def play_hilo(self, channel_id: str, choice: str, user_id: str = "") -> str:
         """Play Hi-Lo game."""
+        if not MINI_GAMES_ENABLED:
+            return "Mini-games are currently disabled."
         if not self._check_rate_limit("play_hilo"):
             return "⏰ Rate limit exceeded. Wait a moment."
 
@@ -3712,6 +3731,8 @@ class ToolManager:
 
     async def play_rps(self, channel_id: str, choice: str, user_id: str = "") -> str:
         """Play Rock-Paper-Scissors against Jakey."""
+        if not MINI_GAMES_ENABLED:
+            return "Mini-games are currently disabled."
         if not self._check_rate_limit("play_rps"):
             return "⏰ Rate limit exceeded. Wait a moment."
 
@@ -3761,6 +3782,8 @@ class ToolManager:
 
     async def play_blackjack(self, channel_id: str, user_id: str = "") -> str:
         """Play Blackjack card duel against Jakey."""
+        if not MINI_GAMES_ENABLED:
+            return "Mini-games are currently disabled."
         if not self._check_rate_limit("play_blackjack"):
             return "⏰ Rate limit exceeded. Wait a moment."
 
@@ -3812,6 +3835,8 @@ class ToolManager:
         self, channel_id: str, picks: str, mines_count: int = 3, user_id: str = ""
     ) -> str:
         """Play Mines guessing game."""
+        if not MINI_GAMES_ENABLED:
+            return "Mini-games are currently disabled."
         if not self._check_rate_limit("play_mines"):
             return "⏰ Rate limit exceeded. Wait a moment."
 
@@ -3857,6 +3882,8 @@ class ToolManager:
 
     async def start_word_scramble(self, channel_id: str) -> str:
         """Post a scrambled word for users to unscramble."""
+        if not MINI_GAMES_ENABLED:
+            return "Mini-games are currently disabled."
         if self.mini_games.has_active_game(channel_id):
             return "\u274c A game is already active in this channel! Wait for it to finish."
 
@@ -3878,6 +3905,8 @@ class ToolManager:
 
     async def start_math_blitz(self, channel_id: str) -> str:
         """Post a math problem for users to solve."""
+        if not MINI_GAMES_ENABLED:
+            return "Mini-games are currently disabled."
         if self.mini_games.has_active_game(channel_id):
             return "\u274c A game is already active in this channel! Wait for it to finish."
 
@@ -3898,6 +3927,8 @@ class ToolManager:
 
     async def start_riddle(self, channel_id: str) -> str:
         """Post a riddle for users to solve."""
+        if not MINI_GAMES_ENABLED:
+            return "Mini-games are currently disabled."
         if self.mini_games.has_active_game(channel_id):
             return "\u274c A game is already active in this channel! Wait for it to finish."
 
