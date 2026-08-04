@@ -1110,6 +1110,11 @@ class JakeyBot(commands.Bot):
         self._channel_last_send = {}  # channel_id -> last send timestamp
         self._channel_slowmode_lock = None  # lazy-initialized asyncio.Lock
 
+        # Welcome dedup: shared across on_message system-message path, on_member_join,
+        # and _welcome_poller to prevent duplicate welcome messages.
+        self._welcomed_members = set()  # member_id -> already welcomed this session
+        self._welcomed_members_lock = None  # lazy-initialized asyncio.Lock
+
         # Wen command cooldown to prevent loops
         self.wen_cooldown = {}  # message_id -> timestamp
         self.wen_cooldown_duration = 600  # seconds (10 minutes)
@@ -4772,6 +4777,22 @@ class JakeyBot(commands.Bot):
     async def _send_welcome_for_member(self, member, custom_prompt):
         """Find welcome channel, generate AI message, and send it."""
         from config import WELCOME_CHANNEL_IDS
+
+        # Dedup guard: never welcome the same member twice per session.
+        # Shared across all three detection paths (on_message system msg,
+        # on_member_join, _welcome_poller) to prevent duplicate welcomes.
+        if self._welcomed_members_lock is None:
+            self._welcomed_members_lock = asyncio.Lock()
+        async with self._welcomed_members_lock:
+            if member.id in self._welcomed_members:
+                logger.info(
+                    f"🔔 Welcome already sent for {member.name} (id={member.id}) this session — skipping duplicate"
+                )
+                return
+            self._welcomed_members.add(member.id)
+            # Cap the set size to avoid unbounded growth over long-running sessions.
+            if len(self._welcomed_members) > 500:
+                self._welcomed_members = set(list(self._welcomed_members)[-300:])
 
         # Find a suitable channel to send the welcome message
         welcome_channel = None
