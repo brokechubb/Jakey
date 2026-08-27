@@ -2989,7 +2989,20 @@ class JakeyBot(commands.Bot):
                             tc.get("function", {}).get("name") == "discord_send_message"
                             for tc in tool_calls
                         )
-                        current_tool_choice = "none" if (is_final_round or sent_message_this_round) else "auto"
+                        # Force "none" after research tools (web_search, company_research, crawling)
+                        # have already run — prevents the model from re-issuing the same search
+                        # in a loop when the follow-up AI call times out or returns empty.
+                        # The model already has the results in context; it must synthesize them.
+                        used_research_this_round = any(
+                            tc.get("function", {}).get("name") in RESEARCH_TOOLS
+                            for tc in tool_calls
+                        )
+                        force_none = (
+                            is_final_round
+                            or sent_message_this_round
+                            or (used_research_tools and used_research_this_round)
+                        )
+                        current_tool_choice = "none" if force_none else "auto"
 
                         if is_final_round:
                             logger.info(
@@ -2998,6 +3011,10 @@ class JakeyBot(commands.Bot):
                         if sent_message_this_round:
                             logger.info(
                                 f"⚠️ discord_send_message used — forcing tool_choice='none' to prevent multi-send loop"
+                            )
+                        if used_research_tools and used_research_this_round:
+                            logger.info(
+                                f"⚠️ Research tool already used — forcing tool_choice='none' so model synthesizes results instead of re-searching"
                             )
 
                         # Research tools get more tokens and relaxed brevity.
