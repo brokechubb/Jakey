@@ -228,6 +228,40 @@ def _get_tool_schemas_map() -> dict:
         return {}
 
 
+def _recover_embedded_tool_call(function_info: Dict) -> Optional[tuple]:
+    """
+    Recover a malformed tool call where the model embedded the entire call
+    (with arguments) in the function NAME field.
+
+    Example malformed input from model:
+        {
+            "name": "generate_audio({\"text\": \"hello\"})",
+            "arguments": {"success": true, "audio_file_path": "x.mp3"},
+        }
+
+    Returns:
+        Tuple of (real_function_name, real_arguments_dict) if recovery succeeds,
+        otherwise None.
+    """
+    if not isinstance(function_info, dict):
+        return None
+    raw_name = function_info.get("name", "")
+    if not raw_name or "(" not in raw_name:
+        return None
+    paren_idx = raw_name.find("(")
+    real_name = raw_name[:paren_idx].strip()
+    embedded_args_str = raw_name[paren_idx:].strip()
+    if embedded_args_str.startswith("(") and embedded_args_str.endswith(")"):
+        embedded_args_str = embedded_args_str[1:-1].strip()
+    try:
+        embedded_args = json.loads(embedded_args_str) if embedded_args_str else {}
+    except (json.JSONDecodeError, ValueError):
+        return None
+    if not isinstance(embedded_args, dict) or not real_name:
+        return None
+    return real_name, embedded_args
+
+
 def extract_text_tool_calls(ai_response: str) -> Tuple[List[Dict], str]:
     """
     Extract ALL tool calls from AI response text when model returns them as JSON instead of API format.
@@ -2702,6 +2736,21 @@ class JakeyBot(commands.Bot):
                                     arguments = {}
                             else:
                                 arguments = args if args else {}
+
+                            # RECOVERY: Some models embed the entire call (with args) in the
+                            # function NAME field and put junk in the arguments field, e.g.:
+                            #   name="generate_audio({"text": "..."})", arguments={"success": true, ...}
+                            # Detect this and recover the real tool name + arguments.
+                            recovered = _recover_embedded_tool_call(function_info)
+                            if recovered is not None:
+                                real_name, real_args = recovered
+                                logger.warning(
+                                    f"Recovered malformed tool call: "
+                                    f"name='{function_name}' -> '{real_name}', "
+                                    f"replaced junk arguments with embedded args"
+                                )
+                                function_name = real_name
+                                arguments = real_args
 
                             # Handle special "current" channel_id for Discord tools
                             channel_id_arg_names = ["channel_id", "channel"]

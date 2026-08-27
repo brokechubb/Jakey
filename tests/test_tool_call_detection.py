@@ -12,7 +12,7 @@ from unittest.mock import patch, MagicMock, AsyncMock
 # Add the project root to the path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from bot.client import sanitize_ai_response
+from bot.client import sanitize_ai_response, _recover_embedded_tool_call
 
 
 class TestToolCallSanitization(unittest.TestCase):
@@ -308,6 +308,55 @@ More data: {"type": "result", "output": "success"}'''
         # But other JSON should remain
         self.assertIn('"type": "data"', sanitized)
         self.assertIn('"type": "result"', sanitized)
+
+
+class TestRecoverEmbeddedToolCall(unittest.TestCase):
+    """Tests for _recover_embedded_tool_call — recovers malformed tool calls
+    where the model put the entire call (with args) in the function NAME field."""
+
+    def test_recover_generate_audio_with_embedded_args(self):
+        """The exact failure from production logs: generate_audio with args in name."""
+        function_info = {
+            "name": 'generate_audio({"text": "Chubb you absolute legend"})',
+            "arguments": {"success": True, "audio_file_path": "mp3_1725112141893.mp3"},
+        }
+        result = _recover_embedded_tool_call(function_info)
+        self.assertIsNotNone(result)
+        name, args = result
+        self.assertEqual(name, "generate_audio")
+        self.assertEqual(args, {"text": "Chubb you absolute legend"})
+
+    def test_recover_with_string_containing_quotes(self):
+        """Embedded args with nested quotes and punctuation should parse."""
+        function_info = {
+            "name": '''generate_audio({"text": "Drop it like it's hot, but make sure it's only for Jakey's eyes."})''',
+            "arguments": {},
+        }
+        result = _recover_embedded_tool_call(function_info)
+        self.assertIsNotNone(result)
+        name, args = result
+        self.assertEqual(name, "generate_audio")
+        self.assertIn("Drop it like it's hot", args["text"])
+
+    def test_no_paren_returns_none(self):
+        """Normal function names without parens should not be touched."""
+        function_info = {"name": "web_search", "arguments": '{"query": "test"}'}
+        self.assertIsNone(_recover_embedded_tool_call(function_info))
+
+    def test_invalid_json_in_name_returns_none(self):
+        """If the embedded args aren't valid JSON, return None (let other logic handle it)."""
+        function_info = {"name": "generate_audio(this is not json)", "arguments": {}}
+        self.assertIsNone(_recover_embedded_tool_call(function_info))
+
+    def test_non_dict_args_return_none(self):
+        """If the embedded args parse to a non-dict (e.g. a list), reject."""
+        function_info = {"name": 'generate_audio(["a","b"])', "arguments": {}}
+        self.assertIsNone(_recover_embedded_tool_call(function_info))
+
+    def test_empty_name_after_strip_returns_none(self):
+        """If there's nothing before the paren, reject."""
+        function_info = {"name": '({"text": "x"})', "arguments": {}}
+        self.assertIsNone(_recover_embedded_tool_call(function_info))
 
 
 if __name__ == '__main__':
