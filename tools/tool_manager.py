@@ -628,18 +628,18 @@ class ToolManager:
                 "type": "function",
                 "function": {
                     "name": "generate_image",
-                    "description": "Generate an image using Arta API. Choose a style that matches the user's request.",
+                    "description": "Generate an image using the Pollinations image API (free, no auth). Returns the image as a file attachment.",
                     "parameters": {
                         "type": "object",
                         "properties": {
                             "prompt": {
                                 "type": "string",
-                                "description": "Image generation prompt describing what to create",
+                                "description": "Image generation prompt describing what to create. Be descriptive for best results.",
                             },
                             "style": {
                                 "type": "string",
-                                "description": "Artistic style. Options: Surrealism, Flux, GPT4o, GPT4o Ghibli, Professional, Realistic tattoo, Black Ink, Watercolor, Anime tattoo, Biomech, Flame design, Neo-traditional, Old school colored, On limbs black, Old School, New School, Medieval, Kawaii, Graffiti, Death metal, Dotwork, Embroidery tattoo, Chicano, Trash Polka, Vincent Van Gogh, Low Poly, F Dev, F Pro, RevAnimated, Studio Ghibli Style, Arcane Style, Cinematic Filmstill Style, Memes Style, 3d Render Style, Cute Cartoon Style, Clay Style, Stickers Style, Snapchat Style, Isometric Flux Style, Coloring Book Style, Ghost Mannequin Style, Minimalistic Logo, Abstract Logo, Emblem Logo, Mascots Logo, Futuristic Logo, Geometric Logo, Combination Logo, Monogram Logo, F2 Klein 4B, F2 Logos Style, Random Text. Default: Flux",
-                                "default": "Flux",
+                                "description": "Image model/style. Options: flux (default, high quality), turbo (fast, lower quality), sana. Any other value falls back to flux. Default: flux",
+                                "default": "flux",
                             },
                             "ratio": {
                                 "type": "string",
@@ -2302,9 +2302,12 @@ class ToolManager:
     def generate_image(
         self, prompt: str, style: str = "Flux", ratio: str = "1:1"
     ) -> str:
-        """Generate an image using Arta API with rate limiting"""
+        """Generate an image using Pollinations API with rate limiting.
+
+        Returns "IMAGE_FILE:/tmp/..." on success, or "Error: ..." on failure.
+        """
         if not self._check_rate_limit("generate_image"):
-            return "Rate limit exceeded. Please wait before generating another image."
+            return "Error: Rate limit exceeded. Please wait before generating another image."
 
         try:
             # Import image generator here to avoid circular imports
@@ -2324,12 +2327,12 @@ class ToolManager:
             }
             width, height = ratio_to_dims.get(ratio, (1024, 1024))
 
-            # Generate the image
-            image_url = image_generator.generate_image(
+            # Generate the image. Returns "IMAGE_FILE:/tmp/..." or "Error: ..."
+            image_result = image_generator.generate_image(
                 prompt=prompt, model=style, width=width, height=height
             )
 
-            return image_url
+            return image_result
 
         except Exception as e:
             return f"Error generating image: {str(e)}"

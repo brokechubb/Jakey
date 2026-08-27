@@ -842,8 +842,8 @@ def setup_commands(bot):
                 await ctx.send("❌ No image styles available")
                 return
 
-            # Format response with all styles
-            response = f"**🎨 Arta Image Styles ({len(styles)} total):**\n"
+            # Format response with all models
+            response = f"**🎨 Image Models ({len(styles)} total):**\n"
 
             # Group styles into columns for better readability
             for i in range(0, len(styles), 3):
@@ -851,8 +851,8 @@ def setup_commands(bot):
                 row_text = "  ".join([f"`{style}`" for style in row_styles])
                 response += row_text + "\n"
 
-            response += "\n**Usage:** `%image [style] [prompt]`\n"
-            response += "**Example:** `%image Fantasy Art a mystical castle`"
+            response += "\n**Usage:** `%image [model] [prompt]`\n"
+            response += "**Example:** `%image flux a mystical castle`"
 
             # Split into multiple messages if too long
             if len(response) > 1900:
@@ -2583,8 +2583,9 @@ def setup_commands(bot):
                 # Bot doesn't have permission to add reactions
                 pass
 
-            # Generate image URL with all parameters
-            image_url = image_generator.generate_image(
+            # Generate image. Returns "IMAGE_FILE:/tmp/..." (Pollinations) or
+            # "http..." URL (legacy), or "Error: ..." on failure.
+            image_result = image_generator.generate_image(
                 prompt=final_prompt,
                 model=model,
                 width=width,
@@ -2603,12 +2604,35 @@ def setup_commands(bot):
                 # Bot doesn't have permission to add reactions
                 pass
 
-            # Send the final result - download and send as file attachment
+            # Handle error responses
+            if isinstance(image_result, str) and image_result.startswith("Error:"):
+                await ctx.send(
+                    f"💀 **Image generation failed:** {image_result[len('Error:'):].strip()}"
+                )
+                return
+
+            # Pollinations returns a local file path prefixed with IMAGE_FILE:
+            if isinstance(image_result, str) and image_result.startswith("IMAGE_FILE:"):
+                file_path = image_result[len("IMAGE_FILE:"):]
+                import os as _os
+                try:
+                    await ctx.send(
+                        f"🎨 **Image Generated Successfully!**\n**Prompt:** {final_prompt}",
+                        file=discord.File(file_path, filename="generated.png"),
+                    )
+                finally:
+                    try:
+                        _os.unlink(file_path)
+                    except Exception:
+                        pass
+                return
+
+            # Legacy: result is a URL — download and send as file attachment
             import io as _io
             import aiohttp as _aiohttp
             try:
                 async with _aiohttp.ClientSession() as session:
-                    async with session.get(image_url, timeout=_aiohttp.ClientTimeout(total=30)) as resp:
+                    async with session.get(image_result, timeout=_aiohttp.ClientTimeout(total=30)) as resp:
                         if resp.status == 200:
                             img_bytes = await resp.read()
                             await ctx.send(
@@ -2617,11 +2641,11 @@ def setup_commands(bot):
                             )
                         else:
                             await ctx.send(
-                                f"🎨 **Image Generated Successfully!**\n**Prompt:** {final_prompt}\n{image_url}"
+                                f"🎨 **Image Generated Successfully!**\n**Prompt:** {final_prompt}\n{image_result}"
                             )
             except Exception:
                 await ctx.send(
-                    f"🎨 **Image Generated Successfully!**\n**Prompt:** {final_prompt}\n{image_url}"
+                    f"🎨 **Image Generated Successfully!**\n**Prompt:** {final_prompt}\n{image_result}"
                 )
 
         except Exception as e:

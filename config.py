@@ -432,6 +432,16 @@ if not ARTA_JWT:
 if not ARTA_REFRESH_COOKIE:
     ARTA_REFRESH_COOKIE = os.getenv("ARTA_REFRESH_TOKEN", "").strip()
 
+# Pollinations Image API Configuration (primary image generation backend)
+# Free, no auth required. Endpoint: https://image.pollinations.ai/prompt/{prompt}
+POLLINATIONS_IMAGE_ENABLED = os.getenv(
+    "POLLINATIONS_IMAGE_ENABLED", "true"
+).lower() == "true"
+POLLINATIONS_IMAGE_MODEL = os.getenv("POLLINATIONS_IMAGE_MODEL", "flux")
+POLLINATIONS_IMAGE_NOLOGO = (
+    os.getenv("POLLINATIONS_IMAGE_NOLOGO", "true").lower() == "true"
+)
+
 # AI Temperature Configuration
 # Controls randomness/creativity (0.0 = deterministic, 2.0 = very creative)
 TEMPERATURE = float(os.getenv("TEMPERATURE", "0.9"))

@@ -2617,7 +2617,8 @@ class JakeyBot(commands.Bot):
                 return
 
             # Parse OpenAI-format response from providers
-            generated_image_urls = []  # Track image URLs to ensure they're in the response
+            generated_image_urls = []  # Track image URLs (legacy) to send
+            generated_image_files = []  # Track local image file paths to send
             generated_audio_files = []  # Track (path, text) for audio files to send
             discord_sent_via_tool = []  # Track (channel_id, content) sent by discord_send_message tool
             game_tools_used = False  # Track if any game tools posted directly to channel
@@ -2904,16 +2905,26 @@ class JakeyBot(commands.Bot):
                             if function_name in RESEARCH_TOOLS:
                                 used_research_tools = True
 
-                            # Track generated image URLs to ensure they appear in the response
+                            # Track generated image results to send as attachments.
+                            # Pollinations returns "IMAGE_FILE:/tmp/..." (local file).
+                            # Legacy Arta path returned an "http" URL.
                             if (
                                 function_name == "generate_image"
                                 and isinstance(result, str)
-                                and result.startswith("http")
                             ):
-                                generated_image_urls.append(result)
-                                logger.info(
-                                    f"📸 Tracked generated image URL for response"
-                                )
+                                if result.startswith("IMAGE_FILE:"):
+                                    generated_image_files.append(
+                                        result[len("IMAGE_FILE:"):]
+                                    )
+                                    result = "✅ Image generated successfully — sending as file."
+                                    logger.info(
+                                        f"📸 Tracked generated image file for response"
+                                    )
+                                elif result.startswith("http"):
+                                    generated_image_urls.append(result)
+                                    logger.info(
+                                        f"📸 Tracked generated image URL for response"
+                                    )
 
                             # Track generated audio files to send as Discord files
                             if (
@@ -3477,6 +3488,26 @@ class JakeyBot(commands.Bot):
                     finally:
                         try:
                             _os.unlink(audio_path)
+                        except Exception:
+                            pass
+
+            # Send any generated image files (Pollinations saves locally)
+            if generated_image_files:
+                import os as _os
+                for img_path in generated_image_files:
+                    try:
+                        if _os.path.exists(img_path):
+                            await message.channel.send(
+                                file=discord.File(img_path, filename="generated.png")
+                            )
+                            logger.info(f"📸 Sent generated image file from tool call")
+                        else:
+                            logger.warning(f"📸 Generated image file missing: {img_path}")
+                    except Exception as ie:
+                        logger.error(f"Failed to send image file: {ie}")
+                    finally:
+                        try:
+                            _os.unlink(img_path)
                         except Exception:
                             pass
 
