@@ -8,11 +8,14 @@ import asyncio
 import time
 import logging
 from typing import Dict, List, Any, Optional, Union
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 logger = logging.getLogger(__name__)
 
 MOD_LOG_CHANNEL_ID = 1425626341658726511
+
+# Discord's API hard limit for native timeouts is 28 days.
+MAX_TIMEOUT_DAYS = 28
 
 
 class DiscordTools:
@@ -693,7 +696,151 @@ class DiscordTools:
             return None
 
     # Moderation Tools
-    
+
+    def _get_bot_member(self, guild: discord.Guild) -> Optional[discord.Member]:
+        """Return Jakey's own member object in a guild (needed for hierarchy checks)."""
+        if not self.bot or not self.bot.user:
+            return None
+        return guild.get_member(self.bot.user.id)
+
+    def _check_hierarchy(
+        self, guild: discord.Guild, target: discord.Member
+    ) -> Optional[str]:
+        """
+        Verify Jakey can act on a target member.
+
+        Discord enforces two independent rules for moderation actions:
+          1. The acting member needs the required permission (e.g. MODERATE_MEMBERS).
+          2. The acting member's highest role must be *above* the target's highest role.
+
+        Returns None when the action is allowed, or an error string explaining why
+        it is blocked. This lets us give Jakey an actionable message instead of a
+        generic "Permission denied".
+        """
+        me = self._get_bot_member(guild)
+        if me is None:
+            return "Could not resolve Jakey's own member record in this guild."
+
+        if target.id == me.id:
+            return "Jakey cannot moderate herself."
+
+        if target.top_role.position >= me.top_role.position:
+            return (
+                f"Role hierarchy blocks this: {target.display_name} has the higher role "
+                f"'{target.top_role.name}' (position {target.top_role.position}), which is "
+                f"at or above Jakey's '{me.top_role.name}' (position {me.top_role.position}). "
+                f"Jakey can only moderate members ranked below her."
+            )
+
+        if target.id == guild.owner_id:
+            return "Jakey cannot moderate the server owner."
+
+        return None
+
+    def _check_permission(
+        self, guild: discord.Guild, permission
+    ) -> Optional[str]:
+        """
+        Check whether Jakey holds a guild-level permission, with a clear message.
+
+        `permission` may be a `discord.Permissions` instance or a single
+        `flag_value` (e.g. `discord.Permissions.moderate_members`).
+        """
+        me = self._get_bot_member(guild)
+        if me is None:
+            return "Could not resolve Jakey's own member record in this guild."
+
+        perms = me.guild_permissions
+        if perms.administrator:
+            return None
+
+        # `is_superset` requires a Permissions instance, so normalise a bare
+        # flag_value (e.g. discord.Permissions.moderate_members) first.
+        required = permission
+        if not isinstance(required, discord.Permissions):
+            try:
+                required = discord.Permissions(int(getattr(permission, "flag", permission)))
+            except Exception:
+                required = permission
+
+        if not perms.is_superset(required):
+            name = self._permission_name(permission)
+            return (
+                f"Jakey is missing the '{name}' permission in "
+                f"'{guild.name}'. Grant it to her role(s) in Server Settings → Roles."
+            )
+        return None
+
+    @staticmethod
+    def _permission_name(permission) -> str:
+        """Render a human-readable name for a permission or permission set."""
+        name = getattr(permission, "name", None)
+        if isinstance(name, str) and name:
+            return name
+
+        # A single flag_value (e.g. discord.Permissions.moderate_members).
+        flag = getattr(permission, "flag", None)
+        if isinstance(flag, int):
+            for attr in dir(discord.Permissions):
+                if attr.startswith("_"):
+                    continue
+                candidate = getattr(discord.Permissions, attr, None)
+                if getattr(candidate, "flag", None) == flag:
+                    return attr.replace("_", " ").title()
+
+        # A set of permissions.
+        try:
+            names = [
+                attr.replace("_", " ").title()
+                for attr in dir(discord.Permissions)
+                if not attr.startswith("_")
+                and isinstance(getattr(discord.Permissions, attr, None), int)
+                and int(getattr(discord.Permissions, attr))
+                and int(permission) & int(getattr(discord.Permissions, attr))
+            ]
+            if names:
+                return ", ".join(names)
+        except Exception:
+            pass
+
+        return str(permission)
+
+    async def _resolve_member(
+        self, guild: discord.Guild, user_id: str
+    ) -> tuple:
+        """
+        Resolve a user to a guild member, using the cache first and fetching if needed.
+
+        Returns (member, error_dict). Exactly one of the two is None.
+        """
+        try:
+            user_id_int = int(user_id)
+        except (TypeError, ValueError):
+            return None, {"error": f"Invalid user ID: {user_id}"}
+
+        member = guild.get_member(user_id_int)
+        if member:
+            return member, None
+
+        try:
+            member = await guild.fetch_member(user_id_int)
+        except discord.NotFound:
+            return None, {
+                "error": f"User with ID {user_id} not found in guild {guild.name}"
+            }
+        except discord.Forbidden:
+            return None, {
+                "error": f"Permission denied to access member info in guild {guild.name}"
+            }
+        except discord.HTTPException as e:
+            return None, {"error": f"Discord API error fetching member: {str(e)}"}
+
+        if member is None:
+            return None, {
+                "error": f"User with ID {user_id} not found in guild {guild.name}"
+            }
+        return member, None
+
     async def kick_user(self, guild_id: str, user_id: str, reason: str = "") -> Dict[str, Any]:
         """Kick a user from a specific guild"""
         try:
@@ -701,16 +848,19 @@ class DiscordTools:
             if not guild:
                 return {"error": f"Guild with ID {guild_id} not found"}
 
-            try:
-                # Try to get member from cache first
-                member = guild.get_member(int(user_id))
-                if not member:
-                    # Try fetching if not in cache
-                    member = await guild.fetch_member(int(user_id))
-            except discord.NotFound:
-                return {"error": f"User with ID {user_id} not found in guild {guild.name}"}
-            except discord.Forbidden:
-                return {"error": f"Permission denied to access member info in guild {guild.name}"}
+            member, err = await self._resolve_member(guild, user_id)
+            if err:
+                return err
+
+            hierarchy_error = self._check_hierarchy(guild, member)
+            if hierarchy_error:
+                return {"error": hierarchy_error}
+
+            permission_error = self._check_permission(
+                guild, discord.Permissions.kick_members
+            )
+            if permission_error:
+                return {"error": permission_error}
 
             try:
                 await member.kick(reason=reason)
@@ -738,6 +888,12 @@ class DiscordTools:
             if not guild:
                 return {"error": f"Guild with ID {guild_id} not found"}
 
+            permission_error = self._check_permission(
+                guild, discord.Permissions.ban_members
+            )
+            if permission_error:
+                return {"error": permission_error}
+
             user = self.bot.get_user(int(user_id))
             if not user:
                 try:
@@ -748,6 +904,13 @@ class DiscordTools:
             if not user:
                 return {"error": f"User with ID {user_id} not found/could not be fetched."}
 
+            # Hierarchy check against the member object when the user is in the guild.
+            member = guild.get_member(int(user_id))
+            if member:
+                hierarchy_error = self._check_hierarchy(guild, member)
+                if hierarchy_error:
+                    return {"error": hierarchy_error}
+
             try:
                 # Convert delete_message_seconds to int if it's a string (AI tool calls pass strings)
                 if isinstance(delete_message_seconds, str):
@@ -756,13 +919,8 @@ class DiscordTools:
                     except ValueError:
                         delete_message_seconds = 0  # Default to 0 on invalid input
 
-                # delete_message_days is deprecated in favor of delete_message_seconds in newer versions,
-                # but discord.py-self often aligns with older discord.py (1.7.3).
-                # To be safe, we try one and fallback? Or just use delete_message_days (0-7).
-                # Common discord.py-self usage is delete_message_days.
-
                 await guild.ban(user, reason=reason, delete_message_days=min(7, max(0, int(delete_message_seconds / 86400))))
-                
+
                 user_str = f"{user.name}#{user.discriminator}"
                 asyncio.ensure_future(self._send_mod_notification("ban", user_str, guild.name, reason))
                 return {
@@ -786,7 +944,13 @@ class DiscordTools:
             guild = self.bot.get_guild(int(guild_id))
             if not guild:
                 return {"error": f"Guild with ID {guild_id} not found"}
-            
+
+            permission_error = self._check_permission(
+                guild, discord.Permissions.ban_members
+            )
+            if permission_error:
+                return {"error": permission_error}
+
             user = self.bot.get_user(int(user_id))
             if not user:
                 try:
@@ -794,7 +958,7 @@ class DiscordTools:
                 except Exception:
                     pass
 
-            # If we can't find the user object, try to construct a partial one if possible, 
+            # If we can't find the user object, try to construct a partial one if possible,
             # or just rely on ID if the lib supports it. But `unban` usually takes a User object.
             if not user:
                 # Create a dummy user object with just the ID if possible, but discord.py validation might fail.
@@ -810,6 +974,8 @@ class DiscordTools:
                     "guild": guild.name,
                     "reason": reason
                 }
+            except discord.NotFound:
+                return {"error": f"User {user_id} is not banned in '{guild.name}'."}
             except discord.Forbidden:
                 return {"error": f"Permission denied: Cannot unban user. Check 'Ban Members' permission."}
             except discord.HTTPException as e:
@@ -825,25 +991,45 @@ class DiscordTools:
             if not guild:
                 return {"error": f"Guild with ID {guild_id} not found"}
 
-            try:
-                member = guild.get_member(int(user_id))
-                if not member:
-                    member = await guild.fetch_member(int(user_id))
-            except discord.NotFound:
-                return {"error": f"User with ID {user_id} not found in guild {guild.name}"}
+            member, err = await self._resolve_member(guild, user_id)
+            if err:
+                return err
+
+            hierarchy_error = self._check_hierarchy(guild, member)
+            if hierarchy_error:
+                return {"error": hierarchy_error}
+
+            permission_error = self._check_permission(
+                guild, discord.Permissions.moderate_members
+            )
+            if permission_error:
+                return {"error": permission_error}
 
             try:
-                import datetime
                 # Convert duration_minutes to int if it's a string (AI tool calls pass strings)
                 if isinstance(duration_minutes, str):
                     try:
-                        duration_minutes = int(duration_minutes)
-                    except ValueError:
+                        duration_minutes = int(float(duration_minutes.strip()))
+                    except (ValueError, AttributeError):
                         return {"error": f"Invalid duration_minutes: '{duration_minutes}'. Must be a number."}
+
+                if not isinstance(duration_minutes, (int, float)):
+                    return {"error": f"Invalid duration_minutes: '{duration_minutes}'. Must be a number."}
+
+                duration_minutes = int(duration_minutes)
 
                 # Calculate timeout until
                 if duration_minutes > 0:
-                    until = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=duration_minutes)
+                    # Discord caps native timeouts at 28 days.
+                    max_minutes = MAX_TIMEOUT_DAYS * 24 * 60
+                    if duration_minutes > max_minutes:
+                        logger.warning(
+                            f"Timeout of {duration_minutes} minutes exceeds Discord's "
+                            f"{MAX_TIMEOUT_DAYS}-day limit; clamping."
+                        )
+                        duration_minutes = max_minutes
+                    # Must be timezone-aware or discord.py raises TypeError.
+                    until = datetime.now(timezone.utc) + timedelta(minutes=duration_minutes)
                 else:
                     until = None # Remove timeout
 

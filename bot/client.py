@@ -1267,6 +1267,10 @@ class JakeyBot(commands.Bot):
             # Discord basics (always needed for context-aware replies)
             "discord_read_channel", "discord_search_messages",
             "discord_send_message", "discord_send_dm",
+            # Moderation tools are always available so Jakey can act the moment
+            # a timeout/kick/ban is requested, regardless of keyword matching.
+            "discord_timeout_user", "discord_remove_timeout",
+            "discord_kick_user", "discord_ban_user", "discord_unban_user",
             # Frequently used in everyday chat
             "get_crypto_price", "get_stock_price",
             "company_research", "crawling",
@@ -2807,6 +2811,32 @@ class JakeyBot(commands.Bot):
                             if function_name in fattips_channel_tools and "channel_id" not in arguments:
                                 arguments["channel_id"] = str(message.channel.id)
                                 logger.info(f"Auto-injected channel_id={arguments['channel_id']} for {function_name}")
+
+                            # Auto-inject guild_id for moderation tools when the model omits it.
+                            # Prefer the guild the command was issued in; fall back to the
+                            # primary guild. Without this, moderation calls abort with
+                            # "missing 1 required positional argument: 'guild_id'".
+                            MODERATION_GUILD_TOOLS = {
+                                "discord_kick_user",
+                                "discord_ban_user",
+                                "discord_unban_user",
+                                "discord_timeout_user",
+                                "discord_remove_timeout",
+                            }
+                            if function_name in MODERATION_GUILD_TOOLS:
+                                if not arguments.get("guild_id"):
+                                    if getattr(message, "guild", None) is not None:
+                                        arguments["guild_id"] = str(message.guild.id)
+                                    else:
+                                        try:
+                                            from config import PRIMARY_GUILD_ID
+
+                                            arguments["guild_id"] = str(PRIMARY_GUILD_ID)
+                                        except Exception:
+                                            pass
+                                    logger.info(
+                                        f"Auto-injected guild_id={arguments.get('guild_id')} for {function_name}"
+                                    )
 
                             # Validate required parameters for common tools
                             # If model sent empty args for a tool that needs params, skip it

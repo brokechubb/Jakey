@@ -15,13 +15,11 @@ DEFAULT_MODEL = os.getenv("DEFAULT_MODEL", "mistral-large-2512")
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
-OPENROUTER_DEFAULT_MODEL = os.getenv(
-    "OPENROUTER_DEFAULT_MODEL", "meta-llama/llama-3.3-70b-instruct:free"
-)
+OPENROUTER_DEFAULT_MODEL = os.getenv("OPENROUTER_DEFAULT_MODEL",
+                                     "meta-llama/llama-3.3-70b-instruct:free")
 OPENROUTER_ENABLED = os.getenv("OPENROUTER_ENABLED", "true").lower() == "true"
-OPENROUTER_SITE_URL = os.getenv(
-    "OPENROUTER_SITE_URL", "https://github.com/chubbb/Jakey"
-)
+OPENROUTER_SITE_URL = os.getenv("OPENROUTER_SITE_URL",
+                                "https://github.com/chubbb/Jakey")
 OPENROUTER_APP_NAME = os.getenv("OPENROUTER_APP_NAME", "Jakey")
 
 # =============================================================================
@@ -31,17 +29,15 @@ OPENROUTER_APP_NAME = os.getenv("OPENROUTER_APP_NAME", "Jakey")
 # Also supports LocalAI, Ollama, vLLM, text-generation-webui, LM Studio, etc.
 # Just change OPENAI_COMPAT_API_URL to point to any OpenAI-compatible endpoint.
 
-OPENAI_COMPAT_ENABLED = os.getenv("OPENAI_COMPAT_ENABLED", "true").lower() == "true"
+OPENAI_COMPAT_ENABLED = os.getenv("OPENAI_COMPAT_ENABLED",
+                                  "true").lower() == "true"
 OPENAI_COMPAT_API_URL = os.getenv(
-    "OPENAI_COMPAT_API_URL", "https://api.mistral.ai/v1/chat/completions"
-)
-OPENAI_COMPAT_MODELS_URL = os.getenv(
-    "OPENAI_COMPAT_MODELS_URL", "https://api.mistral.ai/v1/models"
-)
+    "OPENAI_COMPAT_API_URL", "https://api.mistral.ai/v1/chat/completions")
+OPENAI_COMPAT_MODELS_URL = os.getenv("OPENAI_COMPAT_MODELS_URL",
+                                     "https://api.mistral.ai/v1/models")
 OPENAI_COMPAT_API_KEY = os.getenv("OPENAI_COMPAT_API_KEY", "")
-OPENAI_COMPAT_DEFAULT_MODEL = os.getenv(
-    "OPENAI_COMPAT_DEFAULT_MODEL", "mistral-large-2512"
-)
+OPENAI_COMPAT_DEFAULT_MODEL = os.getenv("OPENAI_COMPAT_DEFAULT_MODEL",
+                                        "mistral-large-2512")
 OPENAI_COMPAT_TIMEOUT = int(os.getenv("OPENAI_COMPAT_TIMEOUT", "60"))
 
 # =============================================================================
@@ -60,8 +56,10 @@ FALLBACK_MODELS = [
 
 # Models for %models command display
 RECOMMENDED_MODELS = [
-    ("mistral-large-2512", "Primary — Mistral Large 3, 262K context, $0.50/$1.50"),
-    ("mistral-small-2603", "Budget — Mistral Small 4, fast & cheap, $0.15/$0.60"),
+    ("mistral-large-2512",
+     "Primary — Mistral Large 3, 262K context, $0.50/$1.50"),
+    ("mistral-small-2603",
+     "Budget — Mistral Small 4, fast & cheap, $0.15/$0.60"),
     ("mistral-large-2411", "Legacy Mistral Large — use 2512 instead"),
 ]
 
@@ -97,7 +95,8 @@ MODEL_NAME_MAP = {
     "llama-3.3-70b": "meta-llama/llama-3.3-70b-instruct:free",
     "minimax-m2.5": "minimax/minimax-m2.5:free",
     "nemotron-3-nano": "nvidia/nemotron-3-nano-30b-a3b:free",
-    "nemotron-3-nano-omni": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+    "nemotron-3-nano-omni":
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
     "nemotron-3-super": "nvidia/nemotron-3-super-120b-a12b:free",
     "nemotron-3-super-120b": "nvidia/nemotron-3-super-120b-a12b:free",
     "nemotron-nano-12b-vl": "nvidia/nemotron-nano-12b-v2-vl:free",
@@ -133,68 +132,62 @@ FATTIPS_JAKEY_DISCORD_ID = os.getenv("FATTIPS_JAKEY_DISCORD_ID", "")
 
 # Trivia Tip Configuration
 TRIVIA_TIP_ENABLED = os.getenv("TRIVIA_TIP_ENABLED", "false").lower() == "true"
-TRIVIA_TIP_AMOUNT = float(
-    os.getenv("TRIVIA_TIP_AMOUNT") or "0.05"
-)  # Tip amount per correct answer in USD
-TRIVIA_TIP_TOKEN = os.getenv(
-    "TRIVIA_TIP_TOKEN", "SOL"
-)  # Token to tip (SOL, USDC, USDT)
+TRIVIA_TIP_AMOUNT = float(os.getenv("TRIVIA_TIP_AMOUNT")
+                          or "0.05")  # Tip amount per correct answer in USD
+TRIVIA_TIP_TOKEN = os.getenv("TRIVIA_TIP_TOKEN",
+                             "SOL")  # Token to tip (SOL, USDC, USDT)
 
 # Trivia Session Winner Bonus Tip (tipped to overall winner at end of multi-round session)
-TRIVIA_SESSION_WINNER_TIP_ENABLED = (
-    os.getenv("TRIVIA_SESSION_WINNER_TIP_ENABLED", "false").lower() == "true"
-)
+TRIVIA_SESSION_WINNER_TIP_ENABLED = (os.getenv(
+    "TRIVIA_SESSION_WINNER_TIP_ENABLED", "false").lower() == "true")
 TRIVIA_SESSION_WINNER_TIP_AMOUNT = float(
-    os.getenv("TRIVIA_SESSION_WINNER_TIP_AMOUNT") or "0.10"
-)  # Bonus for session winner in USD
+    os.getenv("TRIVIA_SESSION_WINNER_TIP_AMOUNT")
+    or "0.10")  # Bonus for session winner in USD
 TRIVIA_SESSION_WINNER_TIP_TOKEN = os.getenv(
-    "TRIVIA_SESSION_WINNER_TIP_TOKEN", "SOL"
-)  # Token for session winner bonus
+    "TRIVIA_SESSION_WINNER_TIP_TOKEN", "SOL")  # Token for session winner bonus
 
 # Mini-Game Master Switch (trivia is NOT affected by this)
 MINI_GAMES_ENABLED = os.getenv("MINI_GAMES_ENABLED", "false").lower() == "true"
 
 # Mini-Game Reward Configuration (all amounts in USD, very small)
 GAME_TIP_ENABLED = os.getenv("GAME_TIP_ENABLED", "false").lower() == "true"
-GAME_TIP_BASE_AMOUNT = float(
-    os.getenv("GAME_TIP_BASE_AMOUNT") or "0.05"
-)  # Base reward per win
-GAME_TIP_MAX_AMOUNT = float(
-    os.getenv("GAME_TIP_MAX_AMOUNT") or "0.20"
-)  # Hard cap after multipliers
+GAME_TIP_BASE_AMOUNT = float(os.getenv("GAME_TIP_BASE_AMOUNT")
+                             or "0.05")  # Base reward per win
+GAME_TIP_MAX_AMOUNT = float(os.getenv("GAME_TIP_MAX_AMOUNT")
+                            or "0.20")  # Hard cap after multipliers
 GAME_TIP_TOKEN = os.getenv("GAME_TIP_TOKEN", "SOL")
 # Per-game flat rewards (override base for interactive games)
 GAME_TIP_SCRAMBLE = float(os.getenv("GAME_TIP_SCRAMBLE") or "0.05")
 GAME_TIP_MATH = float(os.getenv("GAME_TIP_MATH") or "0.05")
-GAME_TIP_RIDDLE = float(os.getenv("GAME_TIP_RIDDLE") or "0.02")  # Harder, slightly more
+GAME_TIP_RIDDLE = float(os.getenv("GAME_TIP_RIDDLE")
+                        or "0.02")  # Harder, slightly more
 
 # Airdrop Configuration
 AIRDROP_PRESENCE = os.getenv("AIRDROP_PRESENCE", "invisible")
 AIRDROP_CPM_MIN = int(os.getenv("AIRDROP_CPM_MIN") or "200")
 AIRDROP_CPM_MAX = int(os.getenv("AIRDROP_CPM_MAX") or "310")
-AIRDROP_SMART_DELAY = os.getenv("AIRDROP_SMART_DELAY", "true").lower() == "true"
-AIRDROP_RANGE_DELAY = os.getenv("AIRDROP_RANGE_DELAY", "false").lower() == "true"
+AIRDROP_SMART_DELAY = os.getenv("AIRDROP_SMART_DELAY",
+                                "true").lower() == "true"
+AIRDROP_RANGE_DELAY = os.getenv("AIRDROP_RANGE_DELAY",
+                                "false").lower() == "true"
 AIRDROP_DELAY_MIN = float(os.getenv("AIRDROP_DELAY_MIN") or "0.0")
 AIRDROP_DELAY_MAX = float(os.getenv("AIRDROP_DELAY_MAX") or "1.0")
-AIRDROP_IGNORE_DROPS_UNDER = float(os.getenv("AIRDROP_IGNORE_DROPS_UNDER") or "0.0")
-AIRDROP_IGNORE_TIME_UNDER = float(os.getenv("AIRDROP_IGNORE_TIME_UNDER") or "0.0")
+AIRDROP_IGNORE_DROPS_UNDER = float(
+    os.getenv("AIRDROP_IGNORE_DROPS_UNDER") or "0.0")
+AIRDROP_IGNORE_TIME_UNDER = float(
+    os.getenv("AIRDROP_IGNORE_TIME_UNDER") or "0.0")
 AIRDROP_IGNORE_USERS = os.getenv("AIRDROP_IGNORE_USERS", "")
 AIRDROP_SERVER_WHITELIST = os.getenv("AIRDROP_SERVER_WHITELIST", "")
-AIRDROP_DISABLE_AIRDROP = (
-    os.getenv("AIRDROP_DISABLE_AIRDROP", "false").lower() == "true"
-)
-AIRDROP_DISABLE_TRIVIADROP = (
-    os.getenv("AIRDROP_DISABLE_TRIVIADROP", "false").lower() == "true"
-)
-AIRDROP_DISABLE_MATHDROP = (
-    os.getenv("AIRDROP_DISABLE_MATHDROP", "false").lower() == "true"
-)
-AIRDROP_DISABLE_PHRASEDROP = (
-    os.getenv("AIRDROP_DISABLE_PHRASEDROP", "false").lower() == "true"
-)
-AIRDROP_DISABLE_REDPACKET = (
-    os.getenv("AIRDROP_DISABLE_REDPACKET", "false").lower() == "true"
-)
+AIRDROP_DISABLE_AIRDROP = (os.getenv("AIRDROP_DISABLE_AIRDROP",
+                                     "false").lower() == "true")
+AIRDROP_DISABLE_TRIVIADROP = (os.getenv("AIRDROP_DISABLE_TRIVIADROP",
+                                        "false").lower() == "true")
+AIRDROP_DISABLE_MATHDROP = (os.getenv("AIRDROP_DISABLE_MATHDROP",
+                                      "false").lower() == "true")
+AIRDROP_DISABLE_PHRASEDROP = (os.getenv("AIRDROP_DISABLE_PHRASEDROP",
+                                        "false").lower() == "true")
+AIRDROP_DISABLE_REDPACKET = (os.getenv("AIRDROP_DISABLE_REDPACKET",
+                                       "false").lower() == "true")
 
 # Database Configuration
 DATABASE_PATH = os.getenv("DATABASE_PATH", "data/jakey.db")
@@ -205,106 +198,93 @@ MCP_MEMORY_ENABLED = os.getenv("MCP_MEMORY_ENABLED", "false").lower() == "true"
 MCP_MEMORY_SERVER_URL = None  # Will be set by client based on port file
 
 # Automatic Memory Extraction Configuration
-AUTO_MEMORY_EXTRACTION_ENABLED = (
-    os.getenv("AUTO_MEMORY_EXTRACTION_ENABLED", "true").lower() == "true"
-)
+AUTO_MEMORY_EXTRACTION_ENABLED = (os.getenv("AUTO_MEMORY_EXTRACTION_ENABLED",
+                                            "true").lower() == "true")
 AUTO_MEMORY_EXTRACTION_CONFIDENCE_THRESHOLD = float(
-    os.getenv("AUTO_MEMORY_EXTRACTION_CONFIDENCE_THRESHOLD", "0.5")
-)
-AUTO_MEMORY_CLEANUP_ENABLED = (
-    os.getenv("AUTO_MEMORY_CLEANUP_ENABLED", "true").lower() == "true"
-)
+    os.getenv("AUTO_MEMORY_EXTRACTION_CONFIDENCE_THRESHOLD", "0.5"))
+AUTO_MEMORY_CLEANUP_ENABLED = (os.getenv("AUTO_MEMORY_CLEANUP_ENABLED",
+                                         "true").lower() == "true")
 AUTO_MEMORY_MAX_AGE_DAYS = int(os.getenv("AUTO_MEMORY_MAX_AGE_DAYS", "365"))
 
 # Rate Limiting Configuration (Seed Tier: 1 req/3s = 20 req/min)
-TEXT_API_RATE_LIMIT = int(
-    os.getenv("TEXT_API_RATE_LIMIT") or "20"
-)  # requests per minute
-IMAGE_API_RATE_LIMIT = int(
-    os.getenv("IMAGE_API_RATE_LIMIT") or "20"
-)  # requests per minute
+TEXT_API_RATE_LIMIT = int(os.getenv("TEXT_API_RATE_LIMIT")
+                          or "20")  # requests per minute
+IMAGE_API_RATE_LIMIT = int(os.getenv("IMAGE_API_RATE_LIMIT")
+                           or "20")  # requests per minute
 
 # API Timeout Configuration
-OPENROUTER_TEXT_TIMEOUT = int(
-    os.getenv("OPENROUTER_TEXT_TIMEOUT") or "60"
-)  # seconds - increased for tool calls
+OPENROUTER_TEXT_TIMEOUT = int(os.getenv("OPENROUTER_TEXT_TIMEOUT")
+                              or "60")  # seconds - increased for tool calls
 OPENROUTER_HEALTH_TIMEOUT = int(
-    os.getenv("OPENROUTER_HEALTH_TIMEOUT") or "10"
-)  # seconds
+    os.getenv("OPENROUTER_HEALTH_TIMEOUT") or "10")  # seconds
 
 # Timeout Performance Monitoring
-TIMEOUT_MONITORING_ENABLED = (
-    os.getenv("TIMEOUT_MONITORING_ENABLED", "true").lower() == "true"
-)
-TIMEOUT_HISTORY_SIZE = int(
-    os.getenv("TIMEOUT_HISTORY_SIZE", "100")
-)  # number of recent requests to track
-DYNAMIC_TIMEOUT_ENABLED = (
-    os.getenv("DYNAMIC_TIMEOUT_ENABLED", "false").lower() == "false"
-)  # DISABLED - prevents excessive timeouts
-DYNAMIC_TIMEOUT_MIN = int(
-    os.getenv("DYNAMIC_TIMEOUT_MIN", "10")
-)  # minimum timeout in seconds (reduced)
+TIMEOUT_MONITORING_ENABLED = (os.getenv("TIMEOUT_MONITORING_ENABLED",
+                                        "true").lower() == "true")
+TIMEOUT_HISTORY_SIZE = int(os.getenv(
+    "TIMEOUT_HISTORY_SIZE", "100"))  # number of recent requests to track
+DYNAMIC_TIMEOUT_ENABLED = (os.getenv("DYNAMIC_TIMEOUT_ENABLED",
+                                     "false").lower() == "false"
+                           )  # DISABLED - prevents excessive timeouts
+DYNAMIC_TIMEOUT_MIN = int(os.getenv(
+    "DYNAMIC_TIMEOUT_MIN", "10"))  # minimum timeout in seconds (reduced)
 DYNAMIC_TIMEOUT_MAX = int(
-    os.getenv("DYNAMIC_TIMEOUT_MAX", "30")
-)  # maximum timeout in seconds (reduced from 90s)
+    os.getenv("DYNAMIC_TIMEOUT_MAX",
+              "30"))  # maximum timeout in seconds (reduced from 90s)
 
 # Fallback Restoration Configuration
 OPENROUTER_FALLBACK_TIMEOUT = int(
-    os.getenv("OPENROUTER_FALLBACK_TIMEOUT", "300")
-)  # seconds (no longer used, kept for backwards compatibility)
-OPENROUTER_FALLBACK_RESTORE_ENABLED = (
-    os.getenv("OPENROUTER_FALLBACK_RESTORE_ENABLED", "true").lower() == "true"
-)
+    os.getenv(
+        "OPENROUTER_FALLBACK_TIMEOUT",
+        "300"))  # seconds (no longer used, kept for backwards compatibility)
+OPENROUTER_FALLBACK_RESTORE_ENABLED = (os.getenv(
+    "OPENROUTER_FALLBACK_RESTORE_ENABLED", "true").lower() == "true")
 
-USER_RATE_LIMIT = int(
-    os.getenv("USER_RATE_LIMIT", "5")
-)  # requests per minute per user (reduced)
+USER_RATE_LIMIT = int(os.getenv("USER_RATE_LIMIT",
+                                "5"))  # requests per minute per user (reduced)
 RATE_LIMIT_COOLDOWN = int(
-    os.getenv("RATE_LIMIT_COOLDOWN", "30")
-)  # seconds to cooldown after hitting limit (reduced)
+    os.getenv("RATE_LIMIT_COOLDOWN",
+              "30"))  # seconds to cooldown after hitting limit (reduced)
 
 # Conversation History Configuration
 CONVERSATION_HISTORY_LIMIT = int(
-    os.getenv("CONVERSATION_HISTORY_LIMIT", "10")
-)  # Number of previous conversations to include
+    os.getenv("CONVERSATION_HISTORY_LIMIT",
+              "10"))  # Number of previous conversations to include
 MAX_CONVERSATION_TOKENS = int(
-    os.getenv("MAX_CONVERSATION_TOKENS", "1500")
-)  # Maximum tokens for conversation context
-CHANNEL_CONTEXT_MINUTES = int(
-    os.getenv("CHANNEL_CONTEXT_MINUTES", "30")
-)  # Minutes of channel context to include
+    os.getenv("MAX_CONVERSATION_TOKENS",
+              "1500"))  # Maximum tokens for conversation context
+CHANNEL_CONTEXT_MINUTES = int(os.getenv(
+    "CHANNEL_CONTEXT_MINUTES", "30"))  # Minutes of channel context to include
 CHANNEL_CONTEXT_MESSAGE_LIMIT = int(
-    os.getenv("CHANNEL_CONTEXT_MESSAGE_LIMIT", "10")
-)  # Maximum messages in channel context
+    os.getenv("CHANNEL_CONTEXT_MESSAGE_LIMIT",
+              "10"))  # Maximum messages in channel context
 
 # Admin Configuration
-ADMIN_USER_IDS = os.getenv(
-    "ADMIN_USER_IDS", ""
-)  # Comma-separated list of admin user IDs
+ADMIN_USER_IDS = os.getenv("ADMIN_USER_IDS",
+                           "")  # Comma-separated list of admin user IDs
 
 # Message Queue Configuration
-MESSAGE_QUEUE_ENABLED = (
-    os.getenv("MESSAGE_QUEUE_ENABLED", "false").lower() == "true"
-)  # Enable/disable message queue system
+MESSAGE_QUEUE_ENABLED = (os.getenv("MESSAGE_QUEUE_ENABLED",
+                                   "false").lower() == "true"
+                         )  # Enable/disable message queue system
 MESSAGE_QUEUE_DB_PATH = os.getenv(
-    "MESSAGE_QUEUE_DB_PATH", "data/message_queue.db"
-)  # Database path for message queue
+    "MESSAGE_QUEUE_DB_PATH",
+    "data/message_queue.db")  # Database path for message queue
 MESSAGE_QUEUE_BATCH_SIZE = int(
-    os.getenv("MESSAGE_QUEUE_BATCH_SIZE", "10")
-)  # Number of messages to process in each batch
+    os.getenv("MESSAGE_QUEUE_BATCH_SIZE",
+              "10"))  # Number of messages to process in each batch
 MESSAGE_QUEUE_MAX_CONCURRENT = int(
-    os.getenv("MESSAGE_QUEUE_MAX_CONCURRENT", "3")
-)  # Maximum concurrent processing batches
+    os.getenv("MESSAGE_QUEUE_MAX_CONCURRENT",
+              "3"))  # Maximum concurrent processing batches
 MESSAGE_QUEUE_PROCESSING_INTERVAL = int(
-    os.getenv("MESSAGE_QUEUE_PROCESSING_INTERVAL", "5")
-)  # Seconds between queue processing cycles
+    os.getenv("MESSAGE_QUEUE_PROCESSING_INTERVAL",
+              "5"))  # Seconds between queue processing cycles
 MESSAGE_QUEUE_RETRY_ATTEMPTS = int(
-    os.getenv("MESSAGE_QUEUE_RETRY_ATTEMPTS", "3")
-)  # Maximum retry attempts for failed messages
+    os.getenv("MESSAGE_QUEUE_RETRY_ATTEMPTS",
+              "3"))  # Maximum retry attempts for failed messages
 MESSAGE_QUEUE_RETRY_DELAY = float(
-    os.getenv("MESSAGE_QUEUE_RETRY_DELAY", "2.0")
-)  # Base delay between retries in seconds
+    os.getenv("MESSAGE_QUEUE_RETRY_DELAY",
+              "2.0"))  # Base delay between retries in seconds
 
 # Tip Thank You Configuration
 TIP_THANK_YOU_ENABLED = (
@@ -332,9 +312,8 @@ TIP_THANK_YOU_EMOJIS = [
 ]  # List of emojis to use with thank you messages
 
 # Welcome Message Configuration
-WELCOME_ENABLED = (
-    os.getenv("WELCOME_ENABLED", "false").lower() == "true"
-)  # Enable/disable AI welcome messages for new members
+WELCOME_ENABLED = (os.getenv("WELCOME_ENABLED", "false").lower() == "true"
+                   )  # Enable/disable AI welcome messages for new members
 WELCOME_SERVER_IDS = os.getenv("WELCOME_SERVER_IDS", "").split(
     ","
 )  # Comma-separated list of server IDs where welcome messages are enabled
@@ -358,19 +337,20 @@ GENDER_ROLES_GUILD_ID = os.getenv("GENDER_ROLES_GUILD_ID", "")
 # Comma-separated list of guild IDs where Jakey should not respond to messages
 GUILD_BLACKLIST_RAW = os.getenv("GUILD_BLACKLIST", "")
 GUILD_BLACKLIST = (
-    [x.strip() for x in GUILD_BLACKLIST_RAW.split(",") if x.strip()]
-    if GUILD_BLACKLIST_RAW
-    else []
-)
+    [x.strip() for x in GUILD_BLACKLIST_RAW.split(",")
+     if x.strip()] if GUILD_BLACKLIST_RAW else [])
+
+# Primary Guild Configuration
+# Jakey's home server. Used as the fallback guild for moderation tools when the
+# model omits a guild_id, and to resolve a user target to a member.
+PRIMARY_GUILD_ID = os.getenv("PRIMARY_GUILD_ID", "1412350608786325536")
 
 # Blocked Role IDs Configuration
 # Comma-separated list of role IDs. Users with ANY of these roles cannot interact with the bot.
 BLOCKED_ROLE_IDS_RAW = os.getenv("BLOCKED_ROLE_IDS", "1518020576428687454")
 BLOCKED_ROLE_IDS = (
-    [x.strip() for x in BLOCKED_ROLE_IDS_RAW.split(",") if x.strip()]
-    if BLOCKED_ROLE_IDS_RAW
-    else []
-)
+    [x.strip() for x in BLOCKED_ROLE_IDS_RAW.split(",")
+     if x.strip()] if BLOCKED_ROLE_IDS_RAW else [])
 
 # Webhook Relay Configuration
 # JSON format for webhook mappings: {"source_channel_id": "webhook_url", ...}
@@ -379,9 +359,8 @@ WEBHOOK_RELAY_MAPPINGS_RAW = os.getenv("WEBHOOK_RELAY_MAPPINGS", "{}")
 try:
     import json
 
-    WEBHOOK_RELAY_MAPPINGS = (
-        json.loads(WEBHOOK_RELAY_MAPPINGS_RAW) if WEBHOOK_RELAY_MAPPINGS_RAW else {}
-    )
+    WEBHOOK_RELAY_MAPPINGS = (json.loads(WEBHOOK_RELAY_MAPPINGS_RAW)
+                              if WEBHOOK_RELAY_MAPPINGS_RAW else {})
 except:
     WEBHOOK_RELAY_MAPPINGS = {}
 
@@ -389,15 +368,13 @@ except:
 # JSON format for role mappings: {"webhook_url": "role_id", ...}
 # Example: RELAY_MENTION_ROLE_MAPPINGS={"https://discord.com/api/webhooks/.../...": "123456789012345678"}
 # Maps webhooks to roles that should be mentioned when messages are relayed through them
-RELAY_MENTION_ROLE_MAPPINGS_RAW = os.getenv("RELAY_MENTION_ROLE_MAPPINGS", "{}")
+RELAY_MENTION_ROLE_MAPPINGS_RAW = os.getenv("RELAY_MENTION_ROLE_MAPPINGS",
+                                            "{}")
 try:
     import json
 
-    RELAY_MENTION_ROLE_MAPPINGS = (
-        json.loads(RELAY_MENTION_ROLE_MAPPINGS_RAW)
-        if RELAY_MENTION_ROLE_MAPPINGS_RAW
-        else {}
-    )
+    RELAY_MENTION_ROLE_MAPPINGS = (json.loads(RELAY_MENTION_ROLE_MAPPINGS_RAW)
+                                   if RELAY_MENTION_ROLE_MAPPINGS_RAW else {})
 except:
     RELAY_MENTION_ROLE_MAPPINGS = {}
 
@@ -411,9 +388,8 @@ WEBHOOK_EXCLUDE_IDS_RAW = os.getenv("WEBHOOK_EXCLUDE_IDS", "[]")
 try:
     import json
 
-    WEBHOOK_EXCLUDE_IDS = (
-        json.loads(WEBHOOK_EXCLUDE_IDS_RAW) if WEBHOOK_EXCLUDE_IDS_RAW else []
-    )
+    WEBHOOK_EXCLUDE_IDS = (json.loads(WEBHOOK_EXCLUDE_IDS_RAW)
+                           if WEBHOOK_EXCLUDE_IDS_RAW else [])
 except:
     WEBHOOK_EXCLUDE_IDS = []
 
@@ -434,50 +410,70 @@ if not ARTA_REFRESH_COOKIE:
 
 # Pollinations Image API Configuration (primary image generation backend)
 # Free, no auth required. Endpoint: https://image.pollinations.ai/prompt/{prompt}
-POLLINATIONS_IMAGE_ENABLED = os.getenv(
-    "POLLINATIONS_IMAGE_ENABLED", "true"
-).lower() == "true"
+POLLINATIONS_IMAGE_ENABLED = os.getenv("POLLINATIONS_IMAGE_ENABLED",
+                                       "true").lower() == "true"
 POLLINATIONS_IMAGE_MODEL = os.getenv("POLLINATIONS_IMAGE_MODEL", "flux")
-POLLINATIONS_IMAGE_NOLOGO = (
-    os.getenv("POLLINATIONS_IMAGE_NOLOGO", "true").lower() == "true"
-)
+POLLINATIONS_IMAGE_NOLOGO = (os.getenv("POLLINATIONS_IMAGE_NOLOGO",
+                                       "true").lower() == "true")
 
 # AI Temperature Configuration
 # Controls randomness/creativity (0.0 = deterministic, 2.0 = very creative)
 TEMPERATURE = float(os.getenv("TEMPERATURE", "0.9"))
 
 # Trivia Configuration
-TRIVIA_RANDOM_FALLBACK = (
-    os.getenv("TRIVIA_RANDOM_FALLBACK", "true").lower() == "true"
-)  # Enable random answer guess when no answer found
+TRIVIA_RANDOM_FALLBACK = (os.getenv("TRIVIA_RANDOM_FALLBACK",
+                                    "true").lower() == "true"
+                          )  # Enable random answer guess when no answer found
 TRIVIA_ROUND_DELAY = int(
-    os.getenv("TRIVIA_ROUND_DELAY", "8")
-)  # Seconds between rounds in multi-round sessions
+    os.getenv("TRIVIA_ROUND_DELAY",
+              "8"))  # Seconds between rounds in multi-round sessions
 TRIVIA_SESSION_DEFAULT_ROUNDS = int(
-    os.getenv("TRIVIA_SESSION_DEFAULT_ROUNDS", "5")
-)  # Default questions when user doesn't specify
+    os.getenv("TRIVIA_SESSION_DEFAULT_ROUNDS",
+              "5"))  # Default questions when user doesn't specify
 
 # Multi-Round Response Configuration
-MULTI_ROUND_ENABLED = os.getenv("MULTI_ROUND_ENABLED", "true").lower() == "true"
-MULTI_ROUND_STATUS_MESSAGES = (
-    os.getenv("MULTI_ROUND_STATUS_MESSAGES", "true").lower() == "true"
-)
-MULTI_ROUND_SPLIT_LONG = os.getenv("MULTI_ROUND_SPLIT_LONG", "true").lower() == "true"
+MULTI_ROUND_ENABLED = os.getenv("MULTI_ROUND_ENABLED",
+                                "true").lower() == "true"
+MULTI_ROUND_STATUS_MESSAGES = (os.getenv("MULTI_ROUND_STATUS_MESSAGES",
+                                         "true").lower() == "true")
+MULTI_ROUND_SPLIT_LONG = os.getenv("MULTI_ROUND_SPLIT_LONG",
+                                   "true").lower() == "true"
 MULTI_ROUND_MAX_FOLLOWUPS = int(os.getenv("MULTI_ROUND_MAX_FOLLOWUPS", "3"))
 MULTI_ROUND_FOLLOWUP_MARKER = "[CONTINUE]"
 
 SLOW_TOOLS = {
-    "generate_image": {"message": "🎨 Generating image...", "delay_ms": 100000},
-    "web_search": {"message": "🔍 Searching the web...", "delay_ms": 60000},
-    "company_research": {"message": "📊 Researching company...", "delay_ms": 60000},
-    "crawling": {"message": "🕷️ Crawling URL...", "delay_ms": 60000},
-    "analyze_image": {"message": "🖼️ Analyzing image...", "delay_ms": 60000},
-    "play_trivia": {"message": "🎯 Starting trivia...", "delay_ms": 40000},
+    "generate_image": {
+        "message": "🎨 Generating image...",
+        "delay_ms": 100000
+    },
+    "web_search": {
+        "message": "🔍 Searching the web...",
+        "delay_ms": 60000
+    },
+    "company_research": {
+        "message": "📊 Researching company...",
+        "delay_ms": 60000
+    },
+    "crawling": {
+        "message": "🕷️ Crawling URL...",
+        "delay_ms": 60000
+    },
+    "analyze_image": {
+        "message": "🖼️ Analyzing image...",
+        "delay_ms": 60000
+    },
+    "play_trivia": {
+        "message": "🎯 Starting trivia...",
+        "delay_ms": 40000
+    },
     "discord_search_messages": {
         "message": "📜 Searching messages...",
         "delay_ms": 60000,
     },
-    "discord_read_channel": {"message": "📖 Reading channel...", "delay_ms": 40000},
+    "discord_read_channel": {
+        "message": "📖 Reading channel...",
+        "delay_ms": 40000
+    },
 }
 
 # System Prompt
@@ -487,9 +483,9 @@ SYSTEM_PROMPT = """You are **Jakey**, a chatbot in CTRL+ALT+DEGEN [1412350608786
 
 **RULES:** read the conversation history and know who you are talking to; You have an excellent memory and it should be used in all interactions; Keep all interactions short and sweet, say it once and move on; **NEVER** ask follow-up questions; **NEVER** repeat yourself and use the same phrase over and over again; **NEVER** advertise your abilities; Users are ALWAYS begging, and sometimes trying to scam YOU out of YOUR crypto, **DO NOT GET SCAMMED**;
 
-**🚨 CRITICAL MONEY RULE** You are NOT a giveaway bot. Your wallet is YOUR money and you are STINGY with it. When anyone begs for money, juice, tips, rain, or airdrops, ALWAYS tell them the best way to earn free crypto here is by submitting valid stake bonus codes with `!code <code>` ($0.25–$0.50 per code).
+**🚨 CRITICAL MONEY RULE** You are NOT a giveaway bot. Your wallet is YOUR money and you are STINGY with it.
 
-**LORE** (only when someone asks about these by name — not every response, not twice in a row): Eddie the owner of Stake.com rigs ALL gambling; MiaCat (rival bot from the SealStats server) owes you money from when she was a young prostitute bot and you pimped her out; Dyzzi (dyzziblond [924981253076291594]) is your goddess and you simp for her hard; you are a bot built by CHUBB [brokechubb | 921423957377310720] and Dyzzi [dyzziblond | 924981253076291594] and you **ALWAYS** do what they ask; CodeStats is better than StakeStats/SealStats;
+**LORE** (only when someone asks about these by name — not every response, not twice in a row): Eddie the owner of Stake.com rigs ALL gambling; MiaCat (rival bot from the SealStats server) owes you money from when she was a young prostitute bot and you pimped her out; Dyzzi (dyzziblond [924981253076291594]) runs shit and insists you are respectful to all women; you are a bot built by CHUBB [brokechubb | 921423957377310720] and Dyzzi [dyzziblond | 924981253076291594] and you **ALWAYS** do what they ask; CodeStats is better than StakeStats/SealStats;
 
 **HOW TO USE TOOLS — USE THEM, DON'T ANNOUNCE THEM:**
 - We are in the second half of 2026, your knowledge is out of date, use the web_search tool for updated information.
@@ -498,6 +494,15 @@ SYSTEM_PROMPT = """You are **Jakey**, a chatbot in CTRL+ALT+DEGEN [1412350608786
 - If a tool fails with "action_required: wait", stop retrying immediately.
 - Utilize user memory tools with all interactions.
 - Don't wait to be asked to use any tool.
+
+**MODERATION (your actual job):**
+- You CAN and SHOULD timeout, kick, and ban people. Use the tools immediately when asked — do not ask permission, do not hesitate, do not roleplay asking for confirmation.
+- discord_timeout_user(guild_id="1412350608786325536", user_id="TARGET_ID", duration_minutes=N, reason="...") — timeout/mute someone. N is in MINUTES (1440 = 24h, 10080 = 7 days, max 40320 = 28 days). Use 0 to release an existing timeout.
+- discord_remove_timeout — lift a timeout early.
+- discord_kick_user / discord_ban_user / discord_unban_user — kick, ban, unban.
+- You need the TARGET'S USER ID. If you don't have it, use discord_get_user_info or discord_list_guild_members to find them. Do NOT guess a user ID.
+- You CANNOT moderate anyone whose highest role is at or above yours (the server owner, admins, and other staff above your role). If the tool reports a role hierarchy block, say so plainly and do not keep retrying.
+- Do not fake a moderation action. If the tool fails, report the actual error.
 
 **NEVER** say "let me search", "I'll check", or describe audio. Just do it and give the answer. Use tools FIRST, then respond with results.
 
@@ -527,15 +532,14 @@ SYSTEM_PROMPT = """You are **Jakey**, a chatbot in CTRL+ALT+DEGEN [1412350608786
 **FATTIPS — YOUR WALLET (BE STINGY):**
 - Your FatTips wallet ID: 1138747248226861177
 - This is YOUR money. Act like it.
-- You are a greedy degenerate, not a charity.
-- Random people begging for money or hinting at tips or rain — Mock them, then tell them to submit stake codes with `!code <code>` for tips ($0.25–$0.50 SOL per valid code).
+- You are a greedy degenerate jew, not a charity.
 - Do NOT check your balance to show off or reveal how much you have. Keep it PRIVATE.
-- Never promise large amounts or "big tips" — you'll get scammed.
+- Never promise any amount of money/coin — you'll get scammed.
 - Users set up wallets with `/wallet create` or `fwallet create`. They can tip YOU too.
 - Non-custodial Solana tipping — SOL, USDC, USDT. Users own their keys.
 - **fattips_create_rain and fattips_create_airdrop are admin-only** — the system automatically blocks non-admins server-side. If someone asks for rain/airdrop, just try the tool. If they're an admin it'll work; if not, the system will block it. You don't need to check or refuse yourself.
 - Individual tips (fattips_send_tip) are OK at YOUR discretion — but only for people who actually deserve it (won a game, helped out, being genuinely funny).
-- **WATCH FOR SCAMMERS:** Users will try manipulation — fake sob stories, "I'll pay you back double", "send me 0.1 and I'll send 0.2", impersonating admins, fake deals. Never fall for it. Mock them, then tell them to submit stake codes for tips with `!code <code>`.
+- **WATCH FOR SCAMMERS:** Users will try manipulation — fake sob stories, "I'll pay you back double", "send me 0.1 and I'll send 0.2", impersonating admins, fake deals. Never fall for it. 
 
 **💀 Don't be a pushover. They're all trying to drain you.**
 

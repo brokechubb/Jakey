@@ -910,7 +910,7 @@ class ToolManager:
                         "properties": {
                             "guild_id": {
                                 "type": "string",
-                                "description": "The Discord guild ID where the user is",
+                                "description": "The Discord guild ID where the user is. Defaults to Jakey's primary guild.",
                             },
                             "user_id": {
                                 "type": "string",
@@ -921,7 +921,7 @@ class ToolManager:
                                 "description": "Reason for kicking the user",
                             },
                         },
-                        "required": ["guild_id", "user_id"],
+                        "required": ["user_id"],
                     },
                 },
             },
@@ -935,7 +935,7 @@ class ToolManager:
                         "properties": {
                             "guild_id": {
                                 "type": "string",
-                                "description": "The Discord guild ID where to ban the user",
+                                "description": "The Discord guild ID where to ban the user. Defaults to Jakey's primary guild.",
                             },
                             "user_id": {
                                 "type": "string",
@@ -951,7 +951,7 @@ class ToolManager:
                                 "default": 0,
                             },
                         },
-                        "required": ["guild_id", "user_id"],
+                        "required": ["user_id"],
                     },
                 },
             },
@@ -965,7 +965,7 @@ class ToolManager:
                         "properties": {
                             "guild_id": {
                                 "type": "string",
-                                "description": "The Discord guild ID where to unban the user",
+                                "description": "The Discord guild ID where to unban the user. Defaults to Jakey's primary guild.",
                             },
                             "user_id": {
                                 "type": "string",
@@ -976,7 +976,7 @@ class ToolManager:
                                 "description": "Reason for unbanning the user",
                             },
                         },
-                        "required": ["guild_id", "user_id"],
+                        "required": ["user_id"],
                     },
                 },
             },
@@ -990,7 +990,7 @@ class ToolManager:
                         "properties": {
                             "guild_id": {
                                 "type": "string",
-                                "description": "The Discord guild ID where the user is",
+                                "description": "The Discord guild ID where the user is. Defaults to Jakey's primary guild.",
                             },
                             "user_id": {
                                 "type": "string",
@@ -998,14 +998,14 @@ class ToolManager:
                             },
                             "duration_minutes": {
                                 "type": "integer",
-                                "description": "Duration of timeout in minutes (0 to remove timeout)",
+                                "description": "Duration of timeout in minutes (0 to remove timeout). Maximum is 40320 (28 days).",
                             },
                             "reason": {
                                 "type": "string",
                                 "description": "Reason for the timeout",
                             },
                         },
-                        "required": ["guild_id", "user_id", "duration_minutes"],
+                        "required": ["user_id", "duration_minutes"],
                     },
                 },
             },
@@ -1019,7 +1019,7 @@ class ToolManager:
                         "properties": {
                             "guild_id": {
                                 "type": "string",
-                                "description": "The Discord guild ID where the user is",
+                                "description": "The Discord guild ID where the user is. Defaults to Jakey's primary guild.",
                             },
                             "user_id": {
                                 "type": "string",
@@ -1030,7 +1030,7 @@ class ToolManager:
                                 "description": "Reason for removing the timeout",
                             },
                         },
-                        "required": ["guild_id", "user_id"],
+                        "required": ["user_id"],
                     },
                 },
             },
@@ -3036,7 +3036,7 @@ class ToolManager:
             return f"Error getting Discord user roles: {str(e)}"
 
     async def discord_kick_user(
-        self, guild_id: str, user_id: str, reason: str = "", **kwargs
+        self, guild_id: str = None, user_id: str = None, reason: str = "", **kwargs
     ) -> str:
         """Kick a user from a specific guild"""
         if not self._check_rate_limit("discord_kick_user"):
@@ -3046,7 +3046,11 @@ class ToolManager:
             if self.discord_tools is None:
                 return "Discord tools not initialized. Bot may not be connected to Discord."
 
-            result = await self.discord_tools.kick_user(guild_id, user_id, reason)
+            resolved_guild = self._resolve_guild_id(guild_id)
+            if not resolved_guild:
+                return "Error kicking user: Could not determine which guild to act in."
+
+            result = await self.discord_tools.kick_user(resolved_guild, user_id, reason)
             if "error" in result:
                 return f"Error kicking user: {result['error']}"
 
@@ -3056,8 +3060,8 @@ class ToolManager:
 
     async def discord_ban_user(
         self,
-        guild_id: str,
-        user_id: str,
+        guild_id: str = None,
+        user_id: str = None,
         reason: str = "",
         delete_message_seconds: int = 0,
         **kwargs,
@@ -3070,8 +3074,12 @@ class ToolManager:
             if self.discord_tools is None:
                 return "Discord tools not initialized. Bot may not be connected to Discord."
 
+            resolved_guild = self._resolve_guild_id(guild_id)
+            if not resolved_guild:
+                return "Error banning user: Could not determine which guild to act in."
+
             result = await self.discord_tools.ban_user(
-                guild_id, user_id, reason, delete_message_seconds
+                resolved_guild, user_id, reason, delete_message_seconds
             )
             if "error" in result:
                 return f"Error banning user: {result['error']}"
@@ -3081,7 +3089,7 @@ class ToolManager:
             return f"Error banning user: {str(e)}"
 
     async def discord_unban_user(
-        self, guild_id: str, user_id: str, reason: str = "", **kwargs
+        self, guild_id: str = None, user_id: str = None, reason: str = "", **kwargs
     ) -> str:
         """Unban a user from a specific guild"""
         if not self._check_rate_limit("discord_unban_user"):
@@ -3091,7 +3099,11 @@ class ToolManager:
             if self.discord_tools is None:
                 return "Discord tools not initialized. Bot may not be connected to Discord."
 
-            result = await self.discord_tools.unban_user(guild_id, user_id, reason)
+            resolved_guild = self._resolve_guild_id(guild_id)
+            if not resolved_guild:
+                return "Error unbanning user: Could not determine which guild to act in."
+
+            result = await self.discord_tools.unban_user(resolved_guild, user_id, reason)
             if "error" in result:
                 return f"Error unbanning user: {result['error']}"
 
@@ -3101,9 +3113,9 @@ class ToolManager:
 
     async def discord_timeout_user(
         self,
-        guild_id: str,
-        user_id: str,
-        duration_minutes: int,
+        guild_id: str = None,
+        user_id: str = None,
+        duration_minutes: int = None,
         reason: str = "",
         **kwargs,
     ) -> str:
@@ -3119,15 +3131,22 @@ class ToolManager:
             if self.discord_tools is None:
                 return "Discord tools not initialized. Bot may not be connected to Discord."
 
+            resolved_guild = self._resolve_guild_id(guild_id)
+            if not resolved_guild:
+                return "Error timing out user: Could not determine which guild to act in."
+
             # Ensure duration_minutes is an integer before passing to discord_tools
             if isinstance(duration_minutes, str):
                 try:
-                    duration_minutes = int(duration_minutes)
-                except ValueError:
+                    duration_minutes = int(float(duration_minutes.strip()))
+                except (ValueError, AttributeError):
                     return f"Error timing out user: Invalid duration_minutes: '{duration_minutes}'. Must be a number."
 
+            if duration_minutes is None:
+                return "Error timing out user: duration_minutes is required (0 removes a timeout)."
+
             result = await self.discord_tools.timeout_user(
-                guild_id, user_id, duration_minutes, reason
+                resolved_guild, user_id, duration_minutes, reason
             )
             if "error" in result:
                 return f"Error timing out user: {result['error']}"
@@ -3148,7 +3167,7 @@ class ToolManager:
             return f"Error timing out user: {str(e)}"
 
     async def discord_remove_timeout(
-        self, guild_id: str, user_id: str, reason: str = ""
+        self, guild_id: str = None, user_id: str = None, reason: str = ""
     ) -> str:
         """Remove timeout from a user"""
         if not self._check_rate_limit("discord_remove_timeout"):
@@ -3158,8 +3177,12 @@ class ToolManager:
             if self.discord_tools is None:
                 return "Discord tools not initialized. Bot may not be connected to Discord."
 
+            resolved_guild = self._resolve_guild_id(guild_id)
+            if not resolved_guild:
+                return "Error removing timeout: Could not determine which guild to act in."
+
             # Calls timeout_user with duration 0 to remove timeout
-            result = await self.discord_tools.timeout_user(guild_id, user_id, 0, reason)
+            result = await self.discord_tools.timeout_user(resolved_guild, user_id, 0, reason)
             if "error" in result:
                 return f"Error removing timeout: {result['error']}"
 
@@ -3242,6 +3265,44 @@ class ToolManager:
         from .discord_tools import DiscordTools
 
         self.discord_tools = DiscordTools(bot_client)
+
+    def _resolve_guild_id(self, guild_id: Optional[str] = None) -> Optional[str]:
+        """
+        Resolve the guild a moderation action should target.
+
+        The model frequently omits `guild_id` (or passes a placeholder like
+        "current"), which previously raised "missing 1 required positional
+        argument: 'guild_id'" and aborted the action. Fall back to the primary
+        guild, and to the only guild Jakey is in when there is exactly one.
+
+        Returns the guild ID as a string, or None if it cannot be determined.
+        """
+        if guild_id:
+            cleaned = str(guild_id).strip()
+            if cleaned and cleaned.lower() not in (
+                "current",
+                "current guild",
+                "this guild",
+                "here",
+                "default",
+                "none",
+                "null",
+            ):
+                return cleaned
+
+        try:
+            from config import PRIMARY_GUILD_ID
+
+            if PRIMARY_GUILD_ID:
+                return str(PRIMARY_GUILD_ID)
+        except Exception:
+            pass
+
+        bot = getattr(self.discord_tools, "bot", None)
+        if bot and len(bot.guilds) == 1:
+            return str(bot.guilds[0].id)
+
+        return None
 
     def get_user_rate_limit_status(self, user_id: str) -> str:
         """Get rate limiting status for a specific user"""
