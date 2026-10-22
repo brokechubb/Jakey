@@ -72,6 +72,28 @@ class OpenAICompatibleAPI:
             headers["Authorization"] = f"Bearer {self.api_key}"
         return headers
 
+    @staticmethod
+    def _parse_sse_body(raw_text: str) -> Optional[Dict[str, Any]]:
+        """Extract the first JSON payload from a server-sent events body.
+
+        Used when a provider returns a pure SSE stream instead of a single
+        JSON object. Returns None if no payload could be parsed.
+        """
+        for line in raw_text.splitlines():
+            line = line.strip()
+            if not line.startswith("data:"):
+                continue
+            payload = line[len("data:"):].strip()
+            if not payload or payload == "[DONE]":
+                continue
+            try:
+                parsed = json.loads(payload)
+            except (json.JSONDecodeError, ValueError):
+                continue
+            if isinstance(parsed, dict):
+                return parsed
+        return None
+
     def _is_rate_limited(self, current_time: float) -> bool:
         """Check if we're currently rate limited."""
         with self._rate_lock:
@@ -281,8 +303,6 @@ class OpenAICompatibleAPI:
                 if response.status_code == 200:
                     response.encoding = "utf-8"
                     raw_text = response.text
-                    if "data:" in raw_text:
-                        raw_text = raw_text.split("data:")[0].rstrip()
                     if not raw_text.strip():
                         if attempt < max_retries:
                             logger.warning(
@@ -293,16 +313,22 @@ class OpenAICompatibleAPI:
                         logger.error("OpenAI-Compatible: Empty response body after all retries")
                         return {"error": "Empty response from API"}
                     try:
-                        result = json.loads(raw_text)
+                        # Decode the first complete JSON value. This tolerates
+                        # trailing SSE "data:" frames that some providers append
+                        # to the body, without truncating valid JSON whose own
+                        # content happens to contain the substring "data:".
+                        result, _ = json.JSONDecoder().raw_decode(raw_text.lstrip())
                     except (json.JSONDecodeError, ValueError) as parse_err:
-                        if attempt < max_retries:
-                            logger.warning(
-                                f"OpenAI-Compatible: JSON parse error: {parse_err}. Retrying..."
-                            )
-                            time.sleep(retry_delay * (2 ** attempt))
-                            continue
-                        logger.error(f"OpenAI-Compatible: JSON parse error after all retries: {parse_err}")
-                        return {"error": f"Invalid JSON response: {parse_err}"}
+                        result = self._parse_sse_body(raw_text)
+                        if result is None:
+                            if attempt < max_retries:
+                                logger.warning(
+                                    f"OpenAI-Compatible: JSON parse error: {parse_err}. Retrying..."
+                                )
+                                time.sleep(retry_delay * (2 ** attempt))
+                                continue
+                            logger.error(f"OpenAI-Compatible: JSON parse error after all retries: {parse_err}")
+                            return {"error": f"Invalid JSON response: {parse_err}"}
 
                     # Check for error in response body
                     if isinstance(result, dict) and "error" in result:

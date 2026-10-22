@@ -471,14 +471,19 @@ class OpenRouterAPI:
         # NOTE: Google models removed due to OpenRouter billing issues (403 errors)
         # List is centralized in config.py as FUNCTION_CALLING_MODELS
 
-        # If tools are provided but model doesn't support function calling, use fallback
-        if tools and model not in FUNCTION_CALLING_MODELS:
+        # If tools are provided but model doesn't support function calling, use fallback.
+        # Resolution is dynamic (live catalog) so it survives OpenRouter rotating
+        # its free lineup; the configured fallback is only a preference.
+        if tools and not self._model_supports_tools(model):
             original_model = model
-            model = FUNCTION_CALLING_FALLBACK_MODEL
-            is_free = True  # This model is also free
-            logger.debug(
-                f"Model {original_model} doesn't support function calling. Switching to {model} for tool use."
-            )
+            resolved = self.resolve_tool_capable_model(FUNCTION_CALLING_FALLBACK_MODEL)
+            if resolved:
+                model = resolved
+                is_free = self._is_free_model(resolved)
+                logger.debug(
+                    f"Model {original_model} doesn't support function calling. "
+                    f"Switching to {model} for tool use."
+                )
 
         # Build request payload with all supported parameters
         payload: Dict[str, Any] = {
@@ -532,7 +537,7 @@ class OpenRouterAPI:
 
         # Add model fallback routing
         if use_fallback_routing:
-            models_to_use = fallback_models or self.fallback_models
+            models_to_use = fallback_models or self.resolve_fallback_chain()
             if model not in models_to_use:
                 models_to_use = [model] + models_to_use
             # OpenRouter limits the models array to 3 items max
@@ -791,6 +796,107 @@ class OpenRouterAPI:
                 return {"error": error_msg}
 
         return {"error": "Unknown error after retries"}
+
+    def get_tool_capable_models(self, free_only: bool = True) -> List[str]:
+        """Resolve models that support function calling from the live catalog.
+
+        OpenRouter's /models endpoint advertises ``supported_parameters``; a
+        model supports function calling when that list contains ``tools``.
+        Free models are the ones with zero prompt and completion pricing.
+
+        Resolving this at runtime (rather than hardcoding a list) keeps the
+        fallback chain working as OpenRouter rotates its free lineup.
+        """
+        if not self.enabled:
+            return []
+
+        try:
+            self.list_models()  # refreshes self._models_cache when stale
+        except Exception as e:
+            logger.warning(f"OpenRouter: Could not refresh model catalog: {e}")
+            return []
+
+        tool_models: List[str] = []
+        for model in self._models_cache:
+            if "tools" not in (model.get("supported_parameters") or []):
+                continue
+
+            if free_only:
+                pricing = model.get("pricing") or {}
+                try:
+                    prompt_price = float(pricing.get("prompt", 0))
+                    completion_price = float(pricing.get("completion", 0))
+                except (TypeError, ValueError):
+                    continue
+                if prompt_price != 0 or completion_price != 0:
+                    continue
+
+            model_id = model.get("id")
+            if model_id:
+                tool_models.append(model_id)
+
+        logger.info(
+            f"OpenRouter: Resolved {len(tool_models)} tool-capable model(s) "
+            f"(free_only={free_only})"
+        )
+        return tool_models
+
+    def _model_supports_tools(self, model: str) -> bool:
+        """Check whether a model supports function calling.
+
+        The live catalog is authoritative. If it cannot be fetched, fall back
+        to the static allow-list in config.
+        """
+        if not model:
+            return False
+
+        if model in FUNCTION_CALLING_MODELS:
+            return True
+
+        try:
+            self.list_models()
+        except Exception as e:
+            logger.warning(f"OpenRouter: Catalog lookup failed: {e}")
+            return False
+
+        for entry in self._models_cache:
+            if entry.get("id") == model:
+                return "tools" in (entry.get("supported_parameters") or [])
+
+        return False
+
+    def resolve_tool_capable_model(self, preferred: Optional[str] = None) -> Optional[str]:
+        """Pick a live model that supports function calling.
+
+        Preference order: ``preferred`` (if still live and tool-capable), then
+        the configured default model, then any other live tool-capable model.
+        """
+        candidates = self.get_tool_capable_models(free_only=True)
+        if not candidates:
+            candidates = self.get_tool_capable_models(free_only=False)
+        if not candidates:
+            return None
+
+        for candidate in (preferred, self.default_model):
+            if candidate and candidate in candidates:
+                return candidate
+
+        return candidates[0]
+
+    def resolve_fallback_chain(self, limit: int = 3) -> List[str]:
+        """Build a live fallback chain for OpenRouter's ``models`` array.
+
+        Configured models in WORKING_MODELS are preferred (when still live),
+        but the chain is topped up from the live catalog so it never goes
+        stale when OpenRouter retires a free model.
+        """
+        live = self.get_tool_capable_models(free_only=True)
+        if not live:
+            live = self.get_tool_capable_models(free_only=False)
+
+        preferred = [m for m in WORKING_MODELS if m in live]
+        extras = [m for m in live if m not in preferred]
+        return (preferred + extras)[:limit]
 
     def get_free_models(self) -> List[str]:
         """Get list of free models from OpenRouter"""

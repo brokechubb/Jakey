@@ -355,6 +355,19 @@ class SimpleAIProviderManager:
                     if or_model and "/" not in or_model:
                         or_model = MODEL_NAME_MAP.get(or_model, OPENROUTER_DEFAULT_MODEL)
 
+                    # OpenRouter retires/renames models regularly. If the mapped
+                    # target is no longer live, swap in a model that still is.
+                    if or_model and not self.openrouter_api.is_model_available(or_model):
+                        replacement = self.openrouter_api.resolve_tool_capable_model(
+                            or_model
+                        )
+                        if replacement and replacement != or_model:
+                            logger.warning(
+                                f"openrouter model '{or_model}' is no longer available; "
+                                f"using '{replacement}'"
+                            )
+                            or_model = replacement
+
                     result = await asyncio.to_thread(
                         self.openrouter_api.generate_text,
                         messages=messages,
