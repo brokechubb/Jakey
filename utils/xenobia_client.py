@@ -197,6 +197,30 @@ class XenobiaClient:
             "GET", f"/api/v1/moderation/context/{guild_id}/{user_id}"
         )
 
+    async def add_warning(
+        self,
+        guild_id: str,
+        user_id: str,
+        warning_type: str = "minor",
+        reason: str = "",
+        moderator_id: str = "",
+    ) -> Optional[Dict[str, Any]]:
+        """Issue a warning through Xenobia's warning system.
+
+        Xenobia owns the warning history, so the warning goes through it
+        rather than being recorded locally. That is what lets the escalation
+        triggers and the dashboard see the same thing Jakey does.
+        """
+        payload: Dict[str, Any] = {
+            "user_id": str(user_id),
+            "warning_type": warning_type or "minor",
+            "reason": reason or "",
+            "moderator_id": str(moderator_id) if moderator_id else "0",
+        }
+        return await self._request(
+            "POST", f"/api/v1/moderation/warnings/{guild_id}", payload
+        )
+
     async def submit_action(
         self,
         guild_id: str,

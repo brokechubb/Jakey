@@ -1253,8 +1253,11 @@ class JakeyBot(commands.Bot):
             "discord_send_message", "discord_send_dm",
             # Moderation tools are always available so Jakey can act the moment
             # a timeout/kick/ban is requested, regardless of keyword matching.
+            # The context tool comes with them: Jakey is told to read the
+            # history before moderating, so it has to be there when he does.
             "discord_timeout_user", "discord_remove_timeout",
             "discord_kick_user", "discord_ban_user", "discord_unban_user",
+            "discord_user_moderation_context",
             # Frequently used in everyday chat
             "get_crypto_price", "get_stock_price",
             "company_research", "crawling",

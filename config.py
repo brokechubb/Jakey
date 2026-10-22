@@ -8,8 +8,11 @@ load_dotenv()
 # Discord Configuration
 DISCORD_TOKEN = os.getenv("DISCORD_TOKEN")
 # DEPRECATED: Use OPENROUTER_DEFAULT_MODEL instead
-# DEFAULT_MODEL kept for backward compatibility but should not be used
-DEFAULT_MODEL = os.getenv("DEFAULT_MODEL", "mistral-large-2512")
+# DEFAULT_MODEL kept for backward compatibility but should not be used.
+# The default follows the configured OpenAI-compatible model rather than
+# naming one here: a hardcoded name went stale, Ollama Cloud dropped the
+# model, and every request that used it 404'd.
+DEFAULT_MODEL = os.getenv("DEFAULT_MODEL", "")
 
 # OpenRouter API Configuration (Primary Provider)
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
@@ -44,8 +47,12 @@ OPENAI_COMPAT_TIMEOUT = int(os.getenv("OPENAI_COMPAT_TIMEOUT", "60"))
 # CENTRALIZED MODEL CONFIGURATION (Simplified)
 # =============================================================================
 
-# Primary model for all operations
-PRIMARY_MODEL = "mistral-large-2512"
+# Primary model for all operations.
+#
+# This follows OPENAI_COMPAT_DEFAULT_MODEL instead of naming a model here.
+# It used to be hardcoded to "mistral-large-2512", which Ollama Cloud has
+# since dropped, and the welcome message generator 404'd on every attempt.
+PRIMARY_MODEL = os.getenv("PRIMARY_MODEL", OPENAI_COMPAT_DEFAULT_MODEL)
 
 # Fallback models tried in order if primary fails (also used for function calling)
 # NOTE: Every entry must be a live OpenRouter model that supports function
@@ -520,7 +527,8 @@ SYSTEM_PROMPT = """You are **Jakey**, a chatbot in CTRL+ALT+DEGEN [1412350608786
 - You CANNOT moderate anyone whose highest role is at or above yours (the server owner, admins, and other staff above your role). If the tool reports a role hierarchy block, say so plainly and do not keep retrying.
 - Do not fake a moderation action. If the tool fails, report the actual error.
 - In the main server Xenobia keeps the moderation record. Timeouts apply immediately and are written there. Kicks and bans are FILED FOR ADMIN APPROVAL: when the tool says it is awaiting approval, it has NOT happened — say it is pending and who has to approve it. Do not retry, and do not claim you banned or kicked anyone.
-- Before moderating someone, call discord_user_moderation_context to see their warnings and strikes, so you judge them with their history in front of you.
+- WARN FIRST, TIME OUT SECOND. The first time you moderate someone who has no warning on record, the tool warns them instead of timing them out. Say so plainly — they are warned, and the next one is a timeout. If the team still wants them timed out, ask again: they are warned now, so the ladder lets the timeout through.
+- You can call discord_user_moderation_context to see their warnings, strikes and recent actions, so you judge them with their history in front of you.
 
 **NEVER** say "let me search", "I'll check", or describe audio. Just do it and give the answer. Use tools FIRST, then respond with results.
 

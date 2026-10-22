@@ -275,6 +275,7 @@ class TestFailSoft(unittest.TestCase):
             raise RuntimeError("connection refused")
 
         client.submit_action = boom
+        client.get_user_context = AsyncMock(return_value=None)
         tools = _discord_tools()
         manager = _manager(client, tools)
 
@@ -336,6 +337,129 @@ class TestRejection(unittest.TestCase):
 
         self.assertIn("refused", result.lower())
         self.assertEqual(tools.calls, [])
+
+
+class TestWarningLadder(unittest.TestCase):
+    """The first response to a problem is a warning, not a timeout."""
+
+    def _context(self, warning_count=0):
+        return {
+            "warning_count": warning_count,
+            "strike_count": 0,
+            "points_24h": warning_count,
+            "warnings": (
+                [{"type": "minor", "reason": "spam"}] * warning_count
+            ),
+            "strikes": [],
+            "recent_actions": [],
+        }
+
+    def test_first_offence_warns_instead_of_timing_out(self):
+        client = _client(decision={"status": "execute"})
+        tools = _discord_tools()
+        manager = _manager(client, tools)
+        client.get_user_context = AsyncMock(return_value=self._context(0))
+        client.add_warning = AsyncMock(return_value={"warning_id": 5})
+
+        result = asyncio.run(
+            manager.discord_timeout_user(
+                guild_id=XENOBIA_GUILD, user_id="1", duration_minutes=60, reason="spam"
+            )
+        )
+
+        self.assertIn("WARNED", result)
+        self.assertNotIn("Successfully timed out", result)
+        self.assertEqual(tools.calls, [], "the first offence must not time anyone out")
+        client.add_warning.assert_awaited_once()
+        self.assertEqual(client.add_warning.await_args.kwargs["warning_type"], "minor")
+        self.assertEqual(client.add_warning.await_args.kwargs["reason"], "spam")
+
+    def test_second_offence_times_them_out(self):
+        """Once they have a warning, the timeout goes through."""
+        client = _client(decision={"status": "execute"})
+        tools = _discord_tools()
+        manager = _manager(client, tools)
+        client.get_user_context = AsyncMock(return_value=self._context(1))
+        client.add_warning = AsyncMock(return_value={"warning_id": 5})
+
+        result = asyncio.run(
+            manager.discord_timeout_user(
+                guild_id=XENOBIA_GUILD, user_id="1", duration_minutes=60, reason="still spamming"
+            )
+        )
+
+        self.assertIn("Successfully timed out", result)
+        self.assertEqual(len(tools.calls), 1)
+        client.add_warning.assert_not_awaited()
+
+    def test_lifting_a_timeout_never_warns(self):
+        """duration 0 is a release, not a moderation action."""
+        client = _client(decision={"status": "execute"})
+        tools = _discord_tools()
+        manager = _manager(client, tools)
+        client.get_user_context = AsyncMock(return_value=self._context(0))
+        client.add_warning = AsyncMock(return_value={"warning_id": 5})
+
+        result = asyncio.run(
+            manager.discord_timeout_user(
+                guild_id=XENOBIA_GUILD, user_id="1", duration_minutes=0, reason=""
+            )
+        )
+
+        self.assertIn("Successfully removed timeout", result)
+        client.add_warning.assert_not_awaited()
+
+    def test_other_guilds_keep_their_behaviour(self):
+        """A guild with no Xenobia has no warning history, so no ladder."""
+        client = _client(decision={"status": "execute"})
+        tools = _discord_tools()
+        manager = _manager(client, tools)
+        client.get_user_context = AsyncMock(return_value=self._context(0))
+        client.add_warning = AsyncMock(return_value={"warning_id": 5})
+
+        result = asyncio.run(
+            manager.discord_timeout_user(
+                guild_id=OTHER_GUILD, user_id="1", duration_minutes=60, reason="spam"
+            )
+        )
+
+        self.assertIn("Successfully timed out", result)
+        client.add_warning.assert_not_awaited()
+        client.get_user_context.assert_not_awaited()
+
+    def test_unreachable_xenobia_does_not_warn_into_the_void(self):
+        """If the history is unavailable, the timeout still works."""
+        client = _client(decision={"status": "execute"})
+        tools = _discord_tools()
+        manager = _manager(client, tools)
+        client.get_user_context = AsyncMock(return_value=None)
+        client.add_warning = AsyncMock(return_value={"warning_id": 5})
+
+        result = asyncio.run(
+            manager.discord_timeout_user(
+                guild_id=XENOBIA_GUILD, user_id="1", duration_minutes=60, reason="spam"
+            )
+        )
+
+        self.assertIn("Successfully timed out", result)
+        client.add_warning.assert_not_awaited()
+
+    def test_failed_warning_falls_back_to_the_timeout(self):
+        """A warning that could not be recorded must not silently swallow it."""
+        client = _client(decision={"status": "execute"})
+        tools = _discord_tools()
+        manager = _manager(client, tools)
+        client.get_user_context = AsyncMock(return_value=self._context(0))
+        client.add_warning = AsyncMock(return_value=None)
+
+        result = asyncio.run(
+            manager.discord_timeout_user(
+                guild_id=XENOBIA_GUILD, user_id="1", duration_minutes=60, reason="spam"
+            )
+        )
+
+        self.assertIn("Successfully timed out", result)
+        self.assertEqual(len(tools.calls), 1)
 
 
 class TestContextTool(unittest.TestCase):

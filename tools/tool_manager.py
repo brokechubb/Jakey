@@ -3004,6 +3004,88 @@ class ToolManager:
         except Exception:
             return False
 
+    def _jakey_user_id(self) -> str:
+        """Jakey's own Discord user ID, used as the moderator on a warning."""
+        try:
+            bot = getattr(self.discord_tools, "bot", None)
+            user = getattr(bot, "user", None)
+            if user is not None and getattr(user, "id", None):
+                return str(user.id)
+        except Exception:
+            pass
+        try:
+            from config import FATTIPS_JAKEY_DISCORD_ID
+
+            if FATTIPS_JAKEY_DISCORD_ID:
+                return str(FATTIPS_JAKEY_DISCORD_ID)
+        except Exception:
+            pass
+        return "0"
+
+    async def _xenobia_warning_ladder(
+        self, guild_id: str, user_id: str, reason: str
+    ) -> Dict[str, Any]:
+        """Decide whether this should be a warning rather than a timeout.
+
+        The first response to a problem is a warning, not a timeout. Xenobia
+        holds the warning history, so that is where the decision is made: if
+        the target has no warning on record they get warned, and the next
+        offence escalates to the timeout. This is the same ladder Xenobia
+        runs on its own.
+
+        Returns one of:
+          {"decision": "warn", "message": str} - warn them instead
+          {"decision": "timeout"} - they have been warned before, go ahead
+          {"decision": "unavailable"} - Xenobia could not be reached
+          {"decision": "skip"} - this guild is not routed through Xenobia
+        """
+        client = self._xenobia()
+        if client is None or not client.handles_guild(guild_id):
+            return {"decision": "skip"}
+
+        try:
+            context = await client.get_user_context(guild_id, user_id)
+        except Exception as e:
+            logger.warning(
+                f"Could not read the warning history for user {user_id}: {e}"
+            )
+            context = None
+
+        if context is None:
+            # Xenobia is unreachable, so we cannot tell whether they have
+            # been warned. Warning into the void would mean they never get
+            # timed out at all, so fall back to the direct behaviour.
+            return {"decision": "unavailable"}
+
+        warnings = context.get("warnings") or []
+        if warnings:
+            return {"decision": "timeout"}
+
+        try:
+            result = await client.add_warning(
+                guild_id=guild_id,
+                user_id=user_id,
+                warning_type="minor",
+                reason=reason or "Behaviour issue",
+                moderator_id=self._jakey_user_id(),
+            )
+        except Exception as e:
+            logger.warning(f"Could not issue the warning for user {user_id}: {e}")
+            return {"decision": "unavailable"}
+
+        if result is None:
+            return {"decision": "unavailable"}
+
+        return {
+            "decision": "warn",
+            "message": (
+                f"⚠️ user {user_id} was WARNED, not timed out: "
+                f"{reason or 'no reason given'}. They had no warning on "
+                f"record, so the first response is a warning. If they keep "
+                f"it up, call this again and they get timed out."
+            ),
+        }
+
     async def _xenobia_gate(
         self,
         guild_id: str,
@@ -3327,6 +3409,21 @@ class ToolManager:
                     "Error timing out user: the approval system is unavailable, "
                     "so the timeout was not applied."
                 )
+
+            # The ladder: warn first, timeout second. A timeout that is being
+            # lifted (duration 0) is never a warning, so the ladder only
+            # applies to an actual timeout.
+            if duration_minutes > 0:
+                ladder = await self._xenobia_warning_ladder(
+                    resolved_guild, str(user_id), reason
+                )
+                if ladder["decision"] == "warn":
+                    return ladder["message"]
+                if ladder["decision"] == "unavailable" and self._xenobia_fail_closed():
+                    return (
+                        "Error timing out user: the warning history is "
+                        "unavailable, so the timeout was not applied."
+                    )
 
             result = await self.discord_tools.timeout_user(
                 resolved_guild, user_id, duration_minutes, reason
