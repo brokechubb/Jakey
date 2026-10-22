@@ -3036,6 +3036,19 @@ class ToolManager:
                 duration_days=duration_days,
             )
         except Exception as e:
+            from utils.xenobia_client import XenobiaRejected
+
+            if isinstance(e, XenobiaRejected):
+                # Xenobia understood the request and refused it. That is a
+                # decision, not an outage, so Jakey must not go ahead and
+                # act on his own.
+                return {
+                    "decision": "rejected",
+                    "message": (
+                        f"The {action} for user {user_id} was refused by the "
+                        f"moderation system: {e.message}"
+                    ),
+                }
             logger.warning(
                 f"Xenobia action gate failed for {action} in guild {guild_id}: {e}"
             )
@@ -3172,6 +3185,8 @@ class ToolManager:
             )
             if gate["decision"] == "pending":
                 return gate["message"]
+            if gate["decision"] == "rejected":
+                return gate["message"]
             if gate["decision"] == "unavailable" and self._xenobia_fail_closed():
                 return (
                     "Error kicking user: the approval system is unavailable, so "
@@ -3215,6 +3230,8 @@ class ToolManager:
                 resolved_guild, "ban", str(user_id), reason
             )
             if gate["decision"] == "pending":
+                return gate["message"]
+            if gate["decision"] == "rejected":
                 return gate["message"]
             if gate["decision"] == "unavailable" and self._xenobia_fail_closed():
                 return (
@@ -3302,6 +3319,8 @@ class ToolManager:
                 duration_minutes=duration_minutes,
             )
             if gate["decision"] == "pending":
+                return gate["message"]
+            if gate["decision"] == "rejected":
                 return gate["message"]
             if gate["decision"] == "unavailable" and self._xenobia_fail_closed():
                 return (

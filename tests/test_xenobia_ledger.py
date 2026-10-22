@@ -288,6 +288,56 @@ class TestFailSoft(unittest.TestCase):
         self.assertIn("Successfully timed out", result)
 
 
+class TestRejection(unittest.TestCase):
+    """A refusal from Xenobia is a decision, not an outage."""
+
+    def test_rejected_action_is_not_applied(self):
+        """Xenobia said no, so Jakey does not act on his own."""
+        from utils.xenobia_client import XenobiaRejected
+
+        client = _client(decision=None)
+        tools = _discord_tools()
+        manager = _manager(client, tools)
+
+        async def reject(**kwargs):
+            client.submitted.append(kwargs)
+            raise XenobiaRejected("ignored: <@1> is not in this server", 400)
+
+        client.submit_action = reject
+
+        result = asyncio.run(
+            manager.discord_ban_user(
+                guild_id=XENOBIA_GUILD, user_id="1", reason="raiding"
+            )
+        )
+
+        self.assertIn("refused", result.lower())
+        self.assertIn("not in this server", result)
+        self.assertNotIn("Successfully banned", result)
+        self.assertEqual(tools.calls, [], "a refused action must not be applied")
+
+    def test_rejected_timeout_is_not_applied(self):
+        from utils.xenobia_client import XenobiaRejected
+
+        client = _client(decision=None)
+        tools = _discord_tools()
+        manager = _manager(client, tools)
+
+        async def reject(**kwargs):
+            raise XenobiaRejected("approval system says no", 400)
+
+        client.submit_action = reject
+
+        result = asyncio.run(
+            manager.discord_timeout_user(
+                guild_id=XENOBIA_GUILD, user_id="1", duration_minutes=60, reason="spam"
+            )
+        )
+
+        self.assertIn("refused", result.lower())
+        self.assertEqual(tools.calls, [])
+
+
 class TestContextTool(unittest.TestCase):
     """The context tool gives the model the history before it decides."""
 

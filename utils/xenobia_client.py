@@ -19,12 +19,29 @@ any guild.
 """
 
 import asyncio
+import json
 import logging
 from typing import Any, Dict, List, Optional
 
 import aiohttp
 
 logger = logging.getLogger(__name__)
+
+
+class XenobiaRejected(Exception):
+    """Xenobia understood the request and refused it.
+
+    This is deliberately different from Xenobia being unreachable. A
+    rejection means Xenobia has made a decision - the target is not in the
+    server, the action is not allowed, the case could not be filed - and
+    Jakey must NOT go ahead and act on his own. An unreachable Xenobia is
+    a transport problem and falls back to Jakey's direct behaviour.
+    """
+
+    def __init__(self, message: str, status: int = 400) -> None:
+        super().__init__(message)
+        self.status = status
+        self.message = message
 
 
 class XenobiaClient:
@@ -111,7 +128,12 @@ class XenobiaClient:
     async def _request(
         self, method: str, path: str, payload: Optional[Dict[str, Any]] = None
     ) -> Optional[Dict[str, Any]]:
-        """Make an authenticated request. Returns None on any failure."""
+        """Make an authenticated request.
+
+        Returns the decoded body, or None when Xenobia could not be
+        reached. Raises :class:`XenobiaRejected` when Xenobia was reached
+        and refused the request.
+        """
         if not self.enabled:
             return None
 
@@ -122,22 +144,37 @@ class XenobiaClient:
             async with session.request(
                 method, url, headers=headers, json=payload
             ) as response:
+                body_text = await response.text()
                 if response.status >= 400:
-                    body = await response.text()
+                    if response.status < 500:
+                        # Xenobia understood the request and refused it.
+                        message = body_text[:300]
+                        try:
+                            message = (await response.json()).get("error", message)
+                        except Exception:
+                            pass
+                        logger.warning(
+                            f"Xenobia rejected {method} {path} with "
+                            f"{response.status}: {message}",
+                            extra={"component": "xenobia_client"},
+                        )
+                        raise XenobiaRejected(str(message), response.status)
                     logger.warning(
                         f"Xenobia API {method} {path} returned {response.status}: "
-                        f"{body[:200]}",
+                        f"{body_text[:200]}",
                         extra={"component": "xenobia_client"},
                     )
                     return None
                 try:
-                    data = await response.json()
-                except Exception:
+                    data = json.loads(body_text)
+                except (TypeError, ValueError):
                     return None
                 if isinstance(data, dict):
                     self._warned = False
                     return data
                 return None
+        except XenobiaRejected:
+            raise
         except asyncio.TimeoutError as e:
             self._log_unavailable("timeout", e)
             return None
