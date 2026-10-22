@@ -133,6 +133,29 @@ pip install -U discord.py-self  # NOT discord.py!
 - **CoinMarketCap**: Cryptocurrency price data
 - **SearXNG**: Self-hosted web search (localhost:8086 or public instances)
 - **FatTips**: Discord cryptocurrency tipping bot (Solana-based tipping, airdrops, rain)
+- **Xenobia**: The admin bot in the same server. Shares the moderation ledger (warnings, strikes, audit trail, approval queue). Loopback only. See `docs/XENOBIA_MODERATION_LEDGER.md`
+
+### Xenobia Shared Moderation Ledger
+
+Xenobia (a bot account, not a self-bot) runs alongside Jakey in the primary
+guild and keeps the moderation domain. In the guilds listed in
+`XENOBIA_GUILD_IDS`, a moderation action is offered to Xenobia first:
+timeouts apply immediately and are written back, kicks and bans are filed for
+administrator approval. **Every other guild has no Xenobia and keeps Jakey's
+existing behaviour untouched.** A Xenobia outage degrades to Jake's direct
+behaviour (`XENOBIA_FAIL_MODE=open`, the default), never the other way round.
+
+```bash
+XENOBIA_MODERATION_SYNC_ENABLED=true
+XENOBIA_API_URL=http://127.0.0.1:8444
+XENOBIA_API_SECRET=<shared secret, must match Xenobia's>
+XENOBIA_GUILD_IDS=1412350608786325536
+XENOBIA_FAIL_MODE=open
+```
+
+**Jakey's personality is fixed.** The MODERATION section of `SYSTEM_PROMPT`
+describes the new authority model; the personality, rules and lore are
+untouched and there is no persona selector.
 
 ### FatTips API Requirements
 
@@ -389,6 +412,7 @@ The message relay feature now uses webhooks exclusively instead of direct channe
 - **`ai/pollinations.py`** - Primary AI API integration with response uniqueness
 - **`ai/openrouter.py`** - Fallback AI provider for reliability
 - **`utils/fattips_manager.py`** - Cryptocurrency tipping integration (FatTips API)
+- **`utils/xenobia_client.py`** - Shared moderation ledger client (Xenobia admin bot)
 - **`data/database.py`** - SQLite database operations for conversation/memory
 - **`tests/test_runner.py`** - Test suite execution and reporting
 
