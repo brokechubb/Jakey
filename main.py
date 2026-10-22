@@ -264,6 +264,13 @@ def main():
 
     # Clean shutdown
     try:
+        from tools.tool_manager import tool_manager
+
+        loop.run_until_complete(tool_manager.close())
+    except Exception as e:
+        logger.debug(f"Tool manager cleanup failed: {e}")
+
+    try:
         loop.run_until_complete(bot.close())
         logger.info("🛑 Bot shutdown complete")
     except Exception as e:

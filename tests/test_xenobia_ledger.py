@@ -547,5 +547,38 @@ class TestToolRegistration(unittest.TestCase):
         self.assertEqual(entry["function"]["parameters"]["required"], ["user_id"])
 
 
+class TestClientCleanup(unittest.TestCase):
+    """The lazily built Xenobia client holds an aiohttp session."""
+
+    def test_close_releases_the_client_and_clears_it(self):
+        manager = ToolManager()
+        client = Mock()
+        client.close = AsyncMock()
+        manager._xenobia_client = client
+
+        asyncio.run(manager.close())
+
+        client.close.assert_awaited_once()
+        self.assertIsNone(manager._xenobia_client)
+
+    def test_close_is_safe_when_no_client_was_ever_built(self):
+        manager = ToolManager()
+        self.assertFalse(hasattr(manager, "_xenobia_client"))
+
+        asyncio.run(manager.close())
+
+        self.assertNotIn("_xenobia_client", manager.__dict__)
+
+    def test_close_swallows_an_error_and_still_clears_the_client(self):
+        manager = ToolManager()
+        client = Mock()
+        client.close = AsyncMock(side_effect=RuntimeError("socket gone"))
+        manager._xenobia_client = client
+
+        asyncio.run(manager.close())
+
+        self.assertIsNone(manager._xenobia_client)
+
+
 if __name__ == "__main__":
     unittest.main()

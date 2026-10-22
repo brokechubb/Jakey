@@ -3024,6 +3024,23 @@ class ToolManager:
         self._xenobia_client = client
         return client
 
+    async def close(self) -> None:
+        """Release the long-lived HTTP clients this manager owns.
+
+        The Xenobia client is built lazily, so most runs never create one.
+        When it does exist it holds an aiohttp session, which has to be
+        closed or the connector is left dangling at shutdown.
+        """
+        client = getattr(self, "_xenobia_client", None)
+        if client is None:
+            return
+        try:
+            await client.close()
+        except Exception as exc:
+            logger.debug(f"Xenobia client close failed: {exc}")
+        finally:
+            self._xenobia_client = None
+
     def _xenobia_fail_closed(self) -> bool:
         """True when an unreachable Xenobia should block the action."""
         try:
@@ -5350,6 +5367,7 @@ async def _run_mcp_search_with_context(
 
     async with MCPMemoryClient() as client:
         return await client.search_user_memory(user_id, query)
+
 
 
 # Global tool manager instance
