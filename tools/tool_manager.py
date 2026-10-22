@@ -94,6 +94,7 @@ class ToolManager:
             "discord_ban_user": self.discord_ban_user,
             "discord_unban_user": self.discord_unban_user,
             "discord_timeout_user": self.discord_timeout_user,
+            "discord_user_moderation_context": self.discord_user_moderation_context,
             "discord_remove_timeout": self.discord_remove_timeout,
             "discord_purge_messages": self.discord_purge_messages,
             "discord_pin_message": self.discord_pin_message,
@@ -215,6 +216,7 @@ class ToolManager:
             "discord_unban_user": 2.0,
             "discord_timeout_user": 2.0,
             "discord_remove_timeout": 2.0,
+            "discord_user_moderation_context": 1.0,
             "discord_purge_messages": 5.0,  # Higher rate limit for bulk delete
             "discord_pin_message": 2.0,
             "discord_unpin_message": 2.0,
@@ -955,6 +957,27 @@ class ToolManager:
                             },
                         },
                         "required": ["user_id", "duration_minutes"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "discord_user_moderation_context",
+                    "description": "Get a user's moderation history (warnings, strikes, recent actions) before deciding whether to moderate them",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "guild_id": {
+                                "type": "string",
+                                "description": "The Discord guild ID where the user is. Defaults to Jakey's primary guild.",
+                            },
+                            "user_id": {
+                                "type": "string",
+                                "description": "The Discord user ID to look up",
+                            },
+                        },
+                        "required": ["user_id"],
                     },
                 },
             },
@@ -2927,6 +2950,208 @@ class ToolManager:
         except Exception as e:
             return f"Error getting Discord user roles: {str(e)}"
 
+    # -------------------------------------------------- Xenobia shared ledger
+
+    def _xenobia(self):
+        """Return the Xenobia client, or None when the ledger is not in use.
+
+        The client is built lazily so a missing or broken configuration can
+        never stop Jakey from starting, and so the other guilds he is in are
+        not touched at all.
+        """
+        if getattr(self, "_xenobia_client", None) is not None:
+            return self._xenobia_client
+
+        try:
+            from config import (
+                XENOBIA_API_SECRET,
+                XENOBIA_API_TIMEOUT,
+                XENOBIA_API_URL,
+                XENOBIA_FAIL_MODE,
+                XENOBIA_GUILD_IDS,
+                XENOBIA_MODERATION_SYNC_ENABLED,
+            )
+            from utils.xenobia_client import XenobiaClient
+
+            if not XENOBIA_MODERATION_SYNC_ENABLED:
+                client = XenobiaClient(
+                    base_url="",
+                    api_secret="",
+                    guild_ids=[],
+                    fail_mode=XENOBIA_FAIL_MODE,
+                )
+            else:
+                client = XenobiaClient(
+                    base_url=XENOBIA_API_URL,
+                    api_secret=XENOBIA_API_SECRET,
+                    guild_ids=XENOBIA_GUILD_IDS,
+                    timeout=XENOBIA_API_TIMEOUT,
+                    fail_mode=XENOBIA_FAIL_MODE,
+                )
+        except Exception as e:
+            logger.error(f"Could not initialise the Xenobia client: {e}")
+            client = None
+
+        self._xenobia_client = client
+        return client
+
+    def _xenobia_fail_closed(self) -> bool:
+        """True when an unreachable Xenobia should block the action."""
+        try:
+            from config import XENOBIA_FAIL_MODE
+
+            return str(XENOBIA_FAIL_MODE).lower() == "closed"
+        except Exception:
+            return False
+
+    async def _xenobia_gate(
+        self,
+        guild_id: str,
+        action: str,
+        user_id: str,
+        reason: str = "",
+        duration_minutes: Optional[int] = None,
+        duration_days: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """Ask Xenobia whether an intended action may be applied.
+
+        Returns one of:
+          {"decision": "execute"} - apply it now
+          {"decision": "pending", "case_id": N, "message": str} - an
+            administrator has to approve it first, so do NOT act
+          {"decision": "unavailable"} - Xenobia could not be reached
+          {"decision": "skip"} - this guild is not routed through Xenobia
+        """
+        client = self._xenobia()
+        if client is None or not client.handles_guild(guild_id):
+            return {"decision": "skip"}
+
+        try:
+            decision = await client.submit_action(
+                guild_id=guild_id,
+                action=action,
+                user_id=user_id,
+                reason=reason,
+                duration_minutes=duration_minutes,
+                duration_days=duration_days,
+            )
+        except Exception as e:
+            logger.warning(
+                f"Xenobia action gate failed for {action} in guild {guild_id}: {e}"
+            )
+            decision = None
+
+        if decision is None:
+            return {"decision": "unavailable"}
+
+        status = str(decision.get("status") or "")
+        if status == "execute":
+            return {"decision": "execute"}
+        if status == "pending_approval":
+            case_id = decision.get("case_id")
+            return {
+                "decision": "pending",
+                "case_id": case_id,
+                "message": (
+                    f"\u23f3\ufe0f The {action} for user {user_id} was filed for "
+                    f"administrator approval (case #{case_id}). It has NOT been "
+                    f"applied - an admin has to approve it first."
+                ),
+            }
+
+        # An unexpected status is treated as unavailable rather than as
+        # permission to act.
+        logger.warning(
+            f"Xenobia returned an unexpected status for {action}: {status!r}"
+        )
+        return {"decision": "unavailable"}
+
+    async def _xenobia_record(
+        self,
+        guild_id: str,
+        action: str,
+        user_id: str,
+        reason: str = "",
+        duration_minutes: Optional[int] = None,
+        success: bool = True,
+    ) -> None:
+        """Write an action Jakey applied back to Xenobia's ledger."""
+        client = self._xenobia()
+        if client is None or not client.handles_guild(guild_id):
+            return
+        try:
+            await client.record_action(
+                guild_id=guild_id,
+                action=action,
+                user_id=user_id,
+                reason=reason,
+                duration_minutes=duration_minutes,
+                success=success,
+            )
+        except Exception as e:
+            logger.warning(
+                f"Could not record the {action} for user {user_id} in the "
+                f"Xenobia ledger: {e}"
+            )
+
+    async def discord_user_moderation_context(
+        self, guild_id: str = None, user_id: str = None, **kwargs
+    ) -> str:
+        """Get a user's warning, strike and action history from Xenobia.
+
+        Use this before moderating someone so the decision is made with the
+        history in hand: how many warnings they already have, how many
+        strikes, and what was done to them recently.
+        """
+        try:
+            client = self._xenobia()
+            if client is None or not client.enabled:
+                return "Moderation history is not available."
+
+            resolved_guild = self._resolve_guild_id(guild_id)
+            if not resolved_guild:
+                return "Error: Could not determine which guild to look in."
+            if not client.handles_guild(resolved_guild):
+                return (
+                    "No moderation history is kept for this server: Xenobia "
+                    "only records the guild it shares with me."
+                )
+            if not user_id:
+                return "Error: user_id is required."
+
+            context = await client.get_user_context(resolved_guild, str(user_id))
+            if context is None:
+                return "Moderation history is not available right now."
+
+            warnings = context.get("warnings") or []
+            strikes = context.get("strikes") or []
+            actions = context.get("recent_actions") or []
+
+            lines = [
+                f"Moderation history for user {user_id}:",
+                f"- Warnings: {context.get('warning_count', 0)}",
+                f"- Strikes: {context.get('strike_count', 0)}",
+                f"- Points in the last 24h: {context.get('points_24h', 0)}",
+            ]
+            for warning in warnings[:5]:
+                lines.append(
+                    f"  - warning ({warning.get('type')}): {warning.get('reason')}"
+                )
+            for strike in strikes[:5]:
+                lines.append(
+                    f"  - strike ({strike.get('type')}): {strike.get('reason')}"
+                )
+            for action in actions[:5]:
+                lines.append(
+                    f"  - action ({action.get('action_type')}): "
+                    f"{action.get('action_details', {}).get('reason', '')}"
+                )
+            if not warnings and not strikes and not actions:
+                lines.append("- No history: this user has a clean record.")
+            return "\n".join(lines)
+        except Exception as e:
+            return f"Error getting moderation history: {str(e)}"
+
     async def discord_kick_user(
         self, guild_id: str = None, user_id: str = None, reason: str = "", **kwargs
     ) -> str:
@@ -2942,9 +3167,25 @@ class ToolManager:
             if not resolved_guild:
                 return "Error kicking user: Could not determine which guild to act in."
 
+            gate = await self._xenobia_gate(
+                resolved_guild, "kick", str(user_id), reason
+            )
+            if gate["decision"] == "pending":
+                return gate["message"]
+            if gate["decision"] == "unavailable" and self._xenobia_fail_closed():
+                return (
+                    "Error kicking user: the approval system is unavailable, so "
+                    "the kick was not applied."
+                )
+
             result = await self.discord_tools.kick_user(resolved_guild, user_id, reason)
             if "error" in result:
                 return f"Error kicking user: {result['error']}"
+
+            if gate["decision"] == "execute":
+                await self._xenobia_record(
+                    resolved_guild, "kick", str(user_id), reason
+                )
 
             return f"✅ Successfully kicked user {result['user']} from {result['guild']}.\nReason: {result['reason'] or 'None provided'}"
         except Exception as e:
@@ -2970,11 +3211,27 @@ class ToolManager:
             if not resolved_guild:
                 return "Error banning user: Could not determine which guild to act in."
 
+            gate = await self._xenobia_gate(
+                resolved_guild, "ban", str(user_id), reason
+            )
+            if gate["decision"] == "pending":
+                return gate["message"]
+            if gate["decision"] == "unavailable" and self._xenobia_fail_closed():
+                return (
+                    "Error banning user: the approval system is unavailable, so "
+                    "the ban was not applied."
+                )
+
             result = await self.discord_tools.ban_user(
                 resolved_guild, user_id, reason, delete_message_seconds
             )
             if "error" in result:
                 return f"Error banning user: {result['error']}"
+
+            if gate["decision"] == "execute":
+                await self._xenobia_record(
+                    resolved_guild, "ban", str(user_id), reason
+                )
 
             return f"✅ Successfully banned user {result['user']} from {result['guild']}.\nReason: {result['reason'] or 'None provided'}"
         except Exception as e:
@@ -3037,6 +3294,21 @@ class ToolManager:
             if duration_minutes is None:
                 return "Error timing out user: duration_minutes is required (0 removes a timeout)."
 
+            gate = await self._xenobia_gate(
+                resolved_guild,
+                "timeout",
+                str(user_id),
+                reason,
+                duration_minutes=duration_minutes,
+            )
+            if gate["decision"] == "pending":
+                return gate["message"]
+            if gate["decision"] == "unavailable" and self._xenobia_fail_closed():
+                return (
+                    "Error timing out user: the approval system is unavailable, "
+                    "so the timeout was not applied."
+                )
+
             result = await self.discord_tools.timeout_user(
                 resolved_guild, user_id, duration_minutes, reason
             )
@@ -3050,6 +3322,15 @@ class ToolManager:
                     returned_duration = int(returned_duration)
                 except ValueError:
                     returned_duration = 0
+
+            if gate["decision"] == "execute" and returned_duration > 0:
+                await self._xenobia_record(
+                    resolved_guild,
+                    "timeout",
+                    str(user_id),
+                    reason,
+                    duration_minutes=returned_duration,
+                )
 
             if returned_duration > 0:
                 return f"✅ Successfully timed out user {result['user']} in {result['guild']} for {returned_duration} minutes.\nReason: {result['reason'] or 'None provided'}"

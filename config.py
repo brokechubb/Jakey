@@ -324,6 +324,43 @@ GUILD_BLACKLIST = (
 # model omits a guild_id, and to resolve a user target to a member.
 PRIMARY_GUILD_ID = os.getenv("PRIMARY_GUILD_ID", "1412350608786325536")
 
+# Xenobia Shared Moderation Ledger
+#
+# Jakey and Xenobia are two different accounts running side by side in the same
+# server. Jakey brings the AI judgement; Xenobia keeps the moderation domain
+# (warnings, strikes, escalation cases, the audit trail and the approval
+# queue) and owns the dashboard.
+#
+# In the guilds listed below, a moderation action Jakey wants to take is first
+# offered to Xenobia, which decides whether it can be applied straight away or
+# has to be approved by an administrator. Whatever happens is written back to
+# Xenobia so the history is complete and the two work as a team.
+#
+# Every OTHER guild Jakey is in has no Xenobia at all. Those guilds are left
+# completely alone: no extra round trip, no different outcome. If Xenobia
+# cannot be reached, Jakey falls back to his own direct behaviour so a
+# Xenobia outage can never take his moderation away.
+XENOBIA_MODERATION_SYNC_ENABLED = (
+    os.getenv("XENOBIA_MODERATION_SYNC_ENABLED", "true").lower() == "true"
+)
+XENOBIA_API_URL = os.getenv("XENOBIA_API_URL", "http://127.0.0.1:8444")
+XENOBIA_API_SECRET = os.getenv("XENOBIA_API_SECRET", "")
+XENOBIA_GUILD_IDS_RAW = os.getenv("XENOBIA_GUILD_IDS", PRIMARY_GUILD_ID)
+XENOBIA_GUILD_IDS = (
+    [x.strip() for x in XENOBIA_GUILD_IDS_RAW.split(",")
+     if x.strip()] if XENOBIA_GUILD_IDS_RAW else []
+)
+# "open" keeps Jakey's direct behaviour when Xenobia is unreachable.
+# "closed" refuses the action instead. Open is the default: losing moderation
+# is worse than losing an audit entry.
+XENOBIA_FAIL_MODE = os.getenv("XENOBIA_FAIL_MODE", "open").lower()
+XENOBIA_API_TIMEOUT = float(os.getenv("XENOBIA_API_TIMEOUT", "10"))
+# When set, the target's warning/strike history is attached to the result of a
+# moderation tool call so the model can see it.
+XENOBIA_ATTACH_CONTEXT = (
+    os.getenv("XENOBIA_ATTACH_CONTEXT", "true").lower() == "true"
+)
+
 # Blocked Role IDs Configuration
 # Comma-separated list of role IDs. Users with ANY of these roles cannot interact with the bot.
 BLOCKED_ROLE_IDS_RAW = os.getenv("BLOCKED_ROLE_IDS", "1518020576428687454")
@@ -482,6 +519,8 @@ SYSTEM_PROMPT = """You are **Jakey**, a chatbot in CTRL+ALT+DEGEN [1412350608786
 - You need the TARGET'S USER ID. If you don't have it, use discord_get_user_info or discord_list_guild_members to find them. Do NOT guess a user ID.
 - You CANNOT moderate anyone whose highest role is at or above yours (the server owner, admins, and other staff above your role). If the tool reports a role hierarchy block, say so plainly and do not keep retrying.
 - Do not fake a moderation action. If the tool fails, report the actual error.
+- In the main server Xenobia keeps the moderation record. Timeouts apply immediately and are written there. Kicks and bans are FILED FOR ADMIN APPROVAL: when the tool says it is awaiting approval, it has NOT happened — say it is pending and who has to approve it. Do not retry, and do not claim you banned or kicked anyone.
+- Before moderating someone, call discord_user_moderation_context to see their warnings and strikes, so you judge them with their history in front of you.
 
 **NEVER** say "let me search", "I'll check", or describe audio. Just do it and give the answer. Use tools FIRST, then respond with results.
 
