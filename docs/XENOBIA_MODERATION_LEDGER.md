@@ -57,10 +57,13 @@ extend Xenobia's coverage instead of forking the ledger.
 
 A warning Jakey files is announced by Xenobia in its admin-only moderation
 channel and its audit channel, with the same "⚠️ Member Warned" report a
-moderator gets from `/warn`. Jakey does not post that report himself: the
-ledger owner owns the notification, so there is one format and one place to
-look. The announcement is best-effort - the warning is already written when
-it happens, and a channel problem never turns a filed warning into an error.
+moderator gets from `/warn`, and the member is DMed the same standing notice
+`/warn` sends: their points, their progress toward each threshold, and what
+happens next. Jakey does not post or send any of that himself: the ledger
+owner owns the notification, so there is one format and one place to look.
+The announcement is best-effort - the warning is already written when it
+happens, and a channel problem or a closed DM never turns a filed warning
+into an error.
 
 ## Finding the user
 
