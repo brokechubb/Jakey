@@ -145,6 +145,14 @@ administrator approval. **Every other guild has no Xenobia and keeps Jakey's
 existing behaviour untouched.** A Xenobia outage degrades to Jake's direct
 behaviour (`XENOBIA_FAIL_MODE=open`, the default), never the other way round.
 
+**Warn first, time out second.** Before a timeout, Jakey asks Xenobia whether
+the target has a warning on record. No warning means the tool files one and
+reports the user as warned instead of timing them out; the next offence gets
+the timeout. Lifting a timeout (duration 0) never warns, and a guild outside
+`XENOBIA_GUILD_IDS` is skipped entirely, so the other four servers Jakey
+lives in still time out directly. That restriction is deliberate — see
+`docs/XENOBIA_MODERATION_LEDGER.md`.
+
 ```bash
 XENOBIA_MODERATION_SYNC_ENABLED=true
 XENOBIA_API_URL=http://127.0.0.1:8444
