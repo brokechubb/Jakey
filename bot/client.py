@@ -1232,6 +1232,33 @@ class JakeyBot(commands.Bot):
         """Check if a model supports tools — always True (no restrictions)."""
         return bool(model_name)
 
+    def _build_tagged_users_context(self, message) -> str:
+        """List the users tagged in a message, with their user IDs.
+
+        Discord resolves a tag into a user object when the message arrives,
+        so the snowflake is already in hand here. The tag itself is
+        rewritten to a plain @name before the AI sees it, so without this
+        the ID is gone and the AI has to go looking for it in the member
+        list, which is truncated. That is how it ends up saying it cannot
+        find a user who is standing right there in the message.
+
+        Returns an empty string when nobody was tagged.
+        """
+        lines = []
+        for mentioned_user in getattr(message, "mentions", None) or []:
+            if self.user and getattr(mentioned_user, "id", None) == self.user.id:
+                continue
+            display = getattr(mentioned_user, "display_name", None) or getattr(
+                mentioned_user, "name", "unknown"
+            )
+            lines.append(
+                f"  - @{getattr(mentioned_user, 'name', 'unknown')} "
+                f"(ID: {mentioned_user.id}, name: {display})"
+            )
+        if not lines:
+            return ""
+        return "\n- Users Tagged In This Message:\n" + "\n".join(lines)
+
     def _filter_tools_for_message(self, all_tools: list, message_content: str) -> list:
         """
         Return only the tools relevant to this message to reduce context size.
@@ -2434,7 +2461,22 @@ class JakeyBot(commands.Bot):
                 f"\n- Current Channel: {channel_name} (ID: {message.channel.id})"
                 f"\n- Message Author: {message.author.name} (ID: {message.author.id})"
                 f"\n- Your User ID: {self.user.id if self.user else 'Unknown'}"
-                f"\n\nIMPORTANT: Use these IDs directly for tool calls. Do NOT call list_guilds or list_channels to find the current location."
+            )
+
+            # Tagged users. Discord already resolved the tag into a user
+            # object, so the ID is right here. Without this the AI has to
+            # scrape the member list to find a snowflake, and that list is
+            # truncated, so it ends up claiming it cannot find the user.
+            tagged_users = self._build_tagged_users_context(message)
+            if tagged_users:
+                current_context_info += tagged_users
+
+            current_context_info += (
+                "\n\nIMPORTANT: Use these IDs directly for tool calls. Do NOT call "
+                "list_guilds or list_channels to find the current location. If "
+                "someone is tagged above, use the ID listed next to their name "
+                "directly - do not go looking for them in the member list, it is "
+                "truncated and you will wrongly conclude they do not exist."
             )
             system_content += current_context_info
 

@@ -354,6 +354,68 @@ class DiscordTools:
             logger.error(f"Error searching messages in channel {channel_id}: {e}")
             return {"error": f"Failed to search messages: {str(e)}"}
 
+    async def search_guild_members(
+        self, guild_id: str, query: str, limit: int = 100
+    ) -> Dict[str, Any]:
+        """Search the cached roster by username, nickname or display name.
+
+        The REST endpoint for this needs the GUILD_MEMBERS intent, which a
+        self-bot does not have: it answers 403 Missing Access. So the search
+        runs over the member cache instead, which is filled by the gateway
+        member list sync and holds the whole roster for the guilds that
+        sync worked on.
+
+        The whole cache is scanned, not just the first N, and exact matches
+        come first. Reading the first N of the cache is what made this
+        look like the user did not exist.
+        """
+        try:
+            guild = self.bot.get_guild(int(guild_id))
+            if not guild:
+                return {"error": f"Guild with ID {guild_id} not found"}
+
+            needle = (query or "").strip().lower()
+            if not needle:
+                return {"error": "A query is required"}
+
+            scored: List[Any] = []
+            for member in guild.members:
+                name = (member.name or "").lower()
+                display = (getattr(member, "display_name", "") or "").lower()
+                nick = (member.nick or "").lower()
+                if needle in (name, display, nick):
+                    scored.append((0, member))
+                elif needle in name or needle in display or needle in nick:
+                    scored.append((1, member))
+
+            scored.sort(key=lambda item: item[0])
+
+            members = []
+            for _, member in scored[: max(1, limit)]:
+                members.append(
+                    {
+                        "id": str(member.id),
+                        "username": member.name,
+                        "discriminator": member.discriminator,
+                        "display_name": getattr(member, "display_name", None)
+                        or member.name,
+                        "bot": member.bot,
+                        "joined_at": member.joined_at.isoformat()
+                        if member.joined_at
+                        else None,
+                    }
+                )
+
+            return {
+                "members": members,
+                "count": len(members),
+                "guild": {"id": str(guild_id), "name": guild.name},
+                "query": query,
+                "cache_size": len(guild.members),
+            }
+        except Exception as e:
+            return {"error": f"Member search failed: {e}"}
+
     def list_guild_members(self, guild_id: str, limit: int = 100,
                           include_roles: bool = False) -> Dict[str, Any]:
         """List members of a specific Discord guild/server"""

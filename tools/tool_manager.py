@@ -767,7 +767,7 @@ class ToolManager:
                 "type": "function",
                 "function": {
                     "name": "discord_list_guild_members",
-                    "description": "List members of a specific Discord guild/server",
+                    "description": "List members of a specific Discord guild/server, or search for one member by name. Pass a query to find a user ID by username, nickname or display name. The search scans the whole member cache and puts exact matches first, so it finds people who are not in the first page of the member list.",
                     "parameters": {
                         "type": "object",
                         "properties": {
@@ -782,6 +782,10 @@ class ToolManager:
                             "include_roles": {
                                 "type": "boolean",
                                 "description": "Whether to include role information for each member",
+                            },
+                            "query": {
+                                "type": "string",
+                                "description": "Search the roster for this username or nickname and return matching members with their IDs. Use this when you need a user ID by name.",
                             },
                         },
                         "required": ["guild_id"],
@@ -2825,10 +2829,19 @@ class ToolManager:
         except Exception as e:
             return f"Error searching Discord messages: {str(e)}"
 
-    def discord_list_guild_members(
-        self, guild_id: str, limit: int = 100, include_roles: bool = False
+    async def discord_list_guild_members(
+        self,
+        guild_id: str,
+        limit: int = 100,
+        include_roles: bool = False,
+        query: str = "",
     ) -> str:
-        """List members of a specific Discord guild/server"""
+        """List members of a specific Discord guild/server.
+
+        Pass a query to search the roster by username or nickname. The
+        search runs on the server side, so it finds members the local
+        cache does not hold.
+        """
         if not self._check_rate_limit("discord_list_guild_members"):
             return "Rate limit exceeded for Discord guild members list request."
 
@@ -2836,9 +2849,25 @@ class ToolManager:
             if self.discord_tools is None:
                 return "Discord tools not initialized. Bot may not be connected to Discord."
 
-            result = self.discord_tools.list_guild_members(
-                guild_id, limit, include_roles
-            )
+            if query:
+                result = await self.discord_tools.search_guild_members(
+                    guild_id, query, limit
+                )
+                if "error" in result:
+                    return f"Error searching Discord guild members: {result['error']}"
+                if not result.get("members"):
+                    cached = result.get("cache_size", 0)
+                    return (
+                        f"No member in guild {guild_id} matches '{query}'. "
+                        f"The cached roster holds {cached} members, so they may "
+                        f"not be cached, not be in this server, or the name may "
+                        f"be spelled differently. If the user was tagged in the "
+                        f"message, use the ID given for them in the context."
+                    )
+            else:
+                result = self.discord_tools.list_guild_members(
+                    guild_id, limit, include_roles
+                )
             if "error" in result:
                 return f"Error listing Discord guild members: {result['error']}"
 

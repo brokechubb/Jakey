@@ -27,6 +27,40 @@ In a guild listed in `XENOBIA_GUILD_IDS`:
 filed for administrator approval.** Which actions are gated is a per-guild
 setting, not code - see below.
 
+## The ladder: warn first, time out second
+
+The first time Jakey moderates someone who has no warning on record, he
+**warns** them instead of timing them out. The next offence escalates to the
+timeout. This is the ladder Xenobia already runs on its own.
+
+The warning history lives in Xenobia, so that is where the decision is made:
+before a timeout, Jakey asks Xenobia whether the target has a warning. If
+they do not, he files one and says so. If they do, the timeout goes through
+as usual.
+
+The ladder only applies where Xenobia is reachable:
+
+| Situation | What happens |
+|---|---|
+| Target has no warning | Warning filed, no timeout. The next one times them out. |
+| Target already has a warning | Timeout applied and recorded. |
+| Timeout being lifted (duration 0) | Never warns. |
+| Guild not in `XENOBIA_GUILD_IDS` | Untouched, Jakey times out directly. |
+| Xenobia unreachable | Falls back to timing out directly. Warning into the void would mean the person is never timed out at all. |
+
+## Finding the user
+
+A tagged user is resolved from the message itself. Discord resolves a tag
+into a user object when the message arrives, so the snowflake is already in
+hand - it is listed in the AI context under **Users Tagged In This Message**.
+Use that ID directly.
+
+The member list is not a fallback for this. It is truncated (the gateway
+member list sync does not complete for every guild), which is why Jakey used
+to say he could not find someone who was standing right there in the
+message. `discord_list_guild_members` now takes an optional `query`, which
+scans the whole cached roster and puts exact matches first.
+
 ## The approval policy
 
 Stored per guild in `server_settings.settings` under `approval_policy`, and
