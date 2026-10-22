@@ -2,11 +2,11 @@
 
 ## Overview
 
-The Tip Thank You feature automatically sends personalized thank you messages when Jakey receives cryptocurrency tips via tip.cc. This feature enhances community engagement by acknowledging tips with friendly, randomized responses.
+The Tip Thank You feature automatically sends personalized thank you messages when Jakey receives cryptocurrency tips via the FatTips API. This feature enhances community engagement by acknowledging tips with friendly, randomized responses.
 
 ## Features
 
-- **Automatic Detection**: Automatically detects when Jakey receives tips via tip.cc
+- **Automatic Detection**: Automatically detects when Jakey receives tips via the FatTips API
 - **Personalized Messages**: Sends randomized thank you messages with emojis
 - **Configurable**: Fully configurable via environment variables
 - **Cooldown System**: Prevents spam with configurable cooldown periods
@@ -34,7 +34,9 @@ TIP_THANK_YOU_COOLDOWN=300
 ## How It Works
 
 ### 1. Transaction Detection
-The feature monitors tip.cc bot messages and parses transaction embeds to identify when Jakey receives tips.
+`FatTipsManager.send_tip()` and `send_batch_tip()` check whether Jakey is the
+recipient. When he is, the acknowledgment is triggered directly from the API
+response — no message scraping is involved.
 
 ### 2. Message Generation
 When a tip is received:
@@ -95,24 +97,19 @@ python -m unittest discover tests -v
    - Environment variable handling
    - Default values and validation
 
-2. **TipCC Manager** (`utils/tipcc_manager.py`):
-   - Transaction parsing logic
-   - Thank you message generation
+2. **FatTips Manager** (`utils/fattips_manager.py`):
+   - Thank you message generation (`_send_tip_received_acknowledgment`)
    - Channel selection algorithm
-   - Cooldown management
+   - Cooldown management (`thank_you_cooldown`)
 
 3. **Bot Integration** (`bot/client.py`):
-   - Message handling integration
-   - Tip.cc bot response processing
+   - Supplies the bot instance used to find guilds and channels
 
 ### Key Methods
 
-#### `_parse_transaction_embed()`
-Parses tip.cc transaction embeds to extract:
-- Transaction type (sent/received/airdrop/etc.)
-- Sender and recipient IDs
-- Amount and currency
-- USD value
+#### `_send_tip_received_acknowledgment()`
+Triggered from `send_tip()` / `send_batch_tip()` when Jakey is the recipient.
+Respects the per-sender cooldown before sending.
 
 #### `_send_tip_thank_you()`
 Sends thank you messages:
@@ -142,14 +139,14 @@ The feature gracefully handles various error scenarios:
 
 ## Performance Considerations
 
-- **Minimal overhead**: Only processes tip.cc bot messages
+- **Minimal overhead**: Only fires on a successful tip API response
 - **Efficient caching**: Uses in-memory cooldown tracking
 - **Async operations**: Non-blocking message sending
 - **Rate limiting**: Respects Discord rate limits naturally
 
 ## Security Considerations
 
-- **Bot validation**: Only processes messages from official tip.cc bot
+- **Bot validation**: Only fires when the API confirms Jakey received the tip
 - **Permission checking**: Verifies channel permissions before sending
 - **No sensitive data**: Only sends public thank you messages
 - **User privacy**: Only mentions users who have already interacted publicly
@@ -160,7 +157,7 @@ The feature gracefully handles various error scenarios:
 
 **Thank you messages not sending:**
 1. Check `TIP_THANK_YOU_ENABLED=true` in configuration
-2. Verify tip.cc bot ID is correct (617037497574359050)
+2. Verify `FATTIPS_JAKEY_DISCORD_ID` matches the wallet owner
 3. Ensure bot has send permissions in target channels
 
 **Messages sending to wrong channels:**
@@ -178,7 +175,7 @@ Enable debug logging to troubleshoot:
 
 ```python
 import logging
-logging.getLogger('utils.tipcc_manager').setLevel(logging.DEBUG)
+logging.getLogger('utils.fattips_manager').setLevel(logging.DEBUG)
 ```
 
 ## Future Enhancements
@@ -197,7 +194,7 @@ When modifying this feature:
 
 1. **Add tests**: Ensure comprehensive test coverage for new features
 2. **Update documentation**: Keep this document current
-3. **Test integration**: Verify with actual tip.cc messages when possible
+3. **Test integration**: Send a small tip through the FatTips API to verify
 4. **Consider edge cases**: Handle unusual transaction formats gracefully
 
 ---

@@ -333,13 +333,11 @@ def setup_commands(bot):
  `%list_keywords` - List all configured keywords
 
  **💰 TIP & AIRDROP COMMANDS:**
- `%tip <user> <amount> <currency> [message]` - Send a tip
- `%bal` / `%bals` - Check balances
+ `%bal` / `%bals` - Show Jakey's wallet balance and top tippers
  `%transactions [limit]` - Show recent transaction history
  `%tipstats` - Show tip statistics and earnings
- `%confirm` - Manually click Confirm on tip.cc messages
- `%airdrop <amount> <currency> [for] <duration>` - Create an airdrop
- `%airdropstatus` - Show airdrop configuration and status
+ `%airdropstatus` - Show airdrop status
+ *Tipping and airdrops are handled by FatTips — just ask Jakey in chat.*
 
  **🧠 TRIVIA COMMANDS:**
  `%trivia [category]` - Start an interactive trivia game
@@ -1788,12 +1786,30 @@ def setup_commands(bot):
             pass
 
     # ==========================================
-    # TIP.CC COMMANDS (6 commands)
+    # FATTIPS COMMANDS (6 commands)
     # ==========================================
+
+    def _fattips_manager():
+        """Get the FatTips manager, or None if the integration is disabled."""
+        from config import FATTIPS_ENABLED
+
+        if not FATTIPS_ENABLED:
+            return None
+
+        from utils.fattips_manager import get_fattips_manager
+
+        return get_fattips_manager()
+
+    def _fattips_disabled_message() -> str:
+        """Message shown when the FatTips integration is off."""
+        return (
+            "❌ **FatTips integration is disabled.**\n"
+            "Set `FATTIPS_ENABLED=true` in the environment to enable tipping."
+        )
 
     @bot.command(name="bal")
     async def bal(ctx):
-        """Check tip.cc balances and click button on response"""
+        """Show Jakey's FatTips wallet balance and the top tippers"""
         if isinstance(ctx.channel, discord.DMChannel):
             await ctx.send("⚠️ This command can only be used in a server, not in DMs!")
             return
@@ -1802,505 +1818,32 @@ def setup_commands(bot):
             await ctx.send("💀 Admin only command bro!")
             return
 
-        await ctx.send("$bals top")
-        await asyncio.sleep(10)
+        manager = _fattips_manager()
+        if manager is None:
+            await ctx.send(_fattips_disabled_message())
+            return
 
-        # Find the last message from user 617037497574359050 (tip.cc bot)
-        async for message in ctx.channel.history(limit=50):
-            if message.author.id == 617037497574359050 and message.components:
-                logger.info(
-                    f"Found tip.cc message with {len(message.components)} component(s)"
-                )
+        from config import FATTIPS_JAKEY_DISCORD_ID
 
-                # Collect all buttons from all components
-                all_buttons = []
-                for component in message.components:
-                    logger.info(
-                        f"Processing component with {len(component.children)} children"
-                    )
-                    for child in component.children:
-                        if child.type == discord.ComponentType.button:
-                            button_label = getattr(child, "label", None)
-                            button_emoji = getattr(child, "emoji", None)
-                            button_custom_id = getattr(child, "custom_id", "unknown")
+        try:
+            balance = await manager.get_formatted_balance(FATTIPS_JAKEY_DISCORD_ID)
+            leaderboard = await manager.get_formatted_leaderboard("tippers", 5)
 
-                            logger.info(
-                                f"Found button - Label: {button_label}, Emoji: {button_emoji}, Custom ID: {button_custom_id}, Disabled: {getattr(child, 'disabled', False)}"
-                            )
-
-                            # Store button with its properties
-                            button_info = {
-                                "button": child,
-                                "label": button_label,
-                                "emoji": button_emoji,
-                                "custom_id": button_custom_id,
-                                "disabled": getattr(child, "disabled", False),
-                            }
-                            all_buttons.append(button_info)
-
-                if not all_buttons:
-                    logger.warning("No buttons found in tip.cc message")
-                    await ctx.send(
-                        "💀 **Could not find any buttons in tip.cc response**"
-                    )
-                    return
-
-                # Step 1: Click the next-page button (▶)
-                next_page_button = None
-                for button_info in all_buttons:
-                    if (
-                        "next-page" in button_info["custom_id"].lower()
-                        and not button_info["disabled"]
-                    ):
-                        next_page_button = button_info
-                        logger.info("Found next-page button")
-                        break
-
-                if next_page_button:
-                    try:
-                        logger.info(f"Step 1: Clicking next-page button")
-                        await next_page_button["button"].click()
-                        logger.info("Successfully clicked next-page button")
-
-                        # Wait a moment for the page to update
-                        await asyncio.sleep(2)
-
-                        # Step 2: Find and click the dismiss button (❌)
-                        await asyncio.sleep(3)  # Additional wait before dismiss
-
-                        # Refresh the message to get updated components
-                        updated_message = None
-                        async for msg in ctx.channel.history(limit=10):
-                            if msg.id == message.id:  # Same message ID
-                                updated_message = msg
-                                break
-
-                        if updated_message and updated_message.components:
-                            logger.info("Looking for dismiss button in updated message")
-                            dismiss_button = None
-
-                            for component in updated_message.components:
-                                for child in component.children:
-                                    if child.type == discord.ComponentType.button:
-                                        button_emoji = getattr(child, "emoji", None)
-                                        button_custom_id = getattr(
-                                            child, "custom_id", "unknown"
-                                        )
-
-                                        # Look for dismiss button by emoji or custom_id
-                                        if (
-                                            button_emoji
-                                            and hasattr(button_emoji, "name")
-                                            and button_emoji.name
-                                            in ["❌", "✖️", "x", "X"]
-                                        ):
-                                            dismiss_button = child
-                                            logger.info(
-                                                f"Found dismiss button by emoji: {button_emoji.name}"
-                                            )
-                                            break
-                                        elif (
-                                            "dismiss" in button_custom_id.lower()
-                                            or "close" in button_custom_id.lower()
-                                        ):
-                                            dismiss_button = child
-                                            logger.info(
-                                                f"Found dismiss button by custom_id: {button_custom_id}"
-                                            )
-                                            break
-
-                            if dismiss_button and not getattr(
-                                dismiss_button, "disabled", False
-                            ):
-                                try:
-                                    logger.info(f"Step 2: Clicking dismiss button")
-                                    await dismiss_button.click()
-                                    logger.info(
-                                        "Successfully clicked dismiss button - message should be dismissed"
-                                    )
-                                    return
-                                except discord.errors.HTTPException as e:
-                                    logger.error(f"Failed to click dismiss button: {e}")
-                                    # Don't return error to user since the next-page already worked
-                                    return
-                            else:
-                                logger.warning(
-                                    "Could not find or click dismiss button, but next-page worked"
-                                )
-                                return
-
-                    except discord.errors.HTTPException as e:
-                        logger.error(f"Failed to click next-page button: {e}")
-                        await ctx.send(handle_command_error(e, ctx, "next_page_button"))
-                        return
-                    except Exception as e:
-                        logger.error(
-                            f"Unexpected error in two-step button process: {e}"
-                        )
-                        await ctx.send(handle_command_error(e, ctx, "two_step_process"))
-                        return
-                else:
-                    # Fallback: Try to find any enabled button (including dismiss)
-                    logger.info("No next-page button found, trying fallback logic")
-                    for button_info in all_buttons:
-                        if not button_info["disabled"]:
-                            try:
-                                logger.info(
-                                    f"Fallback: Clicking button: {button_info['custom_id']}"
-                                )
-                                await button_info["button"].click()
-                                logger.info("Fallback button clicked")
-                                return
-                            except Exception as e:
-                                logger.error(f"Fallback button click failed: {e}")
-                                continue
-
-                    await ctx.send("💀 **No clickable buttons found**")
-                    return
-
-            break
-        else:
-            logger.warning("No message from tip.cc bot found with components")
-            await ctx.send("💀 **Could not find tip.cc response message with buttons**")
+            response = "💰 **Jakey's FatTips Wallet**\n"
+            response += f"{balance}\n\n"
+            response += leaderboard
+            await ctx.send(response)
+        except Exception as e:
+            await ctx.send(handle_command_error(e, ctx, "bal"))
 
     @bot.command(name="bals")
     async def bals(ctx):
-        """Check tip.cc balances and click button on response (alias for bal)"""
-        if isinstance(ctx.channel, discord.DMChannel):
-            await ctx.send("⚠️ This command can only be used in a server, not in DMs!")
-            return
-        # Check if user is admin
-        if not is_admin(ctx.author.id):
-            await ctx.send("💀 Admin only command bro!")
-            return
-
-        await ctx.send("$bals top")
-        await asyncio.sleep(10)
-
-        # Find the last message from user 617037497574359050 (tip.cc bot)
-        async for message in ctx.channel.history(limit=50):
-            if message.author.id == 617037497574359050 and message.components:
-                logger.info(
-                    f"Found tip.cc message with {len(message.components)} component(s)"
-                )
-
-                # Collect all buttons from all components
-                all_buttons = []
-                for component in message.components:
-                    logger.info(
-                        f"Processing component with {len(component.children)} children"
-                    )
-                    for child in component.children:
-                        if child.type == discord.ComponentType.button:
-                            button_label = getattr(child, "label", None)
-                            button_emoji = getattr(child, "emoji", None)
-                            button_custom_id = getattr(child, "custom_id", "unknown")
-
-                            logger.info(
-                                f"Found button - Label: {button_label}, Emoji: {button_emoji}, Custom ID: {button_custom_id}, Disabled: {getattr(child, 'disabled', False)}"
-                            )
-
-                            # Store button with its properties
-                            button_info = {
-                                "button": child,
-                                "label": button_label,
-                                "emoji": button_emoji,
-                                "custom_id": button_custom_id,
-                                "disabled": getattr(child, "disabled", False),
-                            }
-                            all_buttons.append(button_info)
-
-                if not all_buttons:
-                    logger.warning("No buttons found in tip.cc message")
-                    await ctx.send(
-                        "💀 **Could not find any buttons in tip.cc response**"
-                    )
-                    return
-
-                # Step 1: Click the next-page button (▶)
-                next_page_button = None
-                for button_info in all_buttons:
-                    if (
-                        "next-page" in button_info["custom_id"].lower()
-                        and not button_info["disabled"]
-                    ):
-                        next_page_button = button_info
-                        logger.info("Found next-page button")
-                        break
-
-                if next_page_button:
-                    try:
-                        logger.info(f"Step 1: Clicking next-page button")
-                        await next_page_button["button"].click()
-                        logger.info("Successfully clicked next-page button")
-
-                        # Wait a moment for the page to update
-                        await asyncio.sleep(2)
-
-                        # Step 2: Find and click the dismiss button (❌)
-                        await asyncio.sleep(3)  # Additional wait before dismiss
-
-                        # Refresh the message to get updated components
-                        updated_message = None
-                        async for msg in ctx.channel.history(limit=10):
-                            if msg.id == message.id:  # Same message ID
-                                updated_message = msg
-                                break
-
-                        if updated_message and updated_message.components:
-                            logger.info("Looking for dismiss button in updated message")
-                            dismiss_button = None
-
-                            for component in updated_message.components:
-                                for child in component.children:
-                                    if child.type == discord.ComponentType.button:
-                                        button_emoji = getattr(child, "emoji", None)
-                                        button_custom_id = getattr(
-                                            child, "custom_id", "unknown"
-                                        )
-
-                                        # Look for dismiss button by emoji or custom_id
-                                        if (
-                                            button_emoji
-                                            and hasattr(button_emoji, "name")
-                                            and button_emoji.name
-                                            in ["❌", "✖️", "x", "X"]
-                                        ):
-                                            dismiss_button = child
-                                            logger.info(
-                                                f"Found dismiss button by emoji: {button_emoji.name}"
-                                            )
-                                            break
-                                        elif (
-                                            "dismiss" in button_custom_id.lower()
-                                            or "close" in button_custom_id.lower()
-                                        ):
-                                            dismiss_button = child
-                                            logger.info(
-                                                f"Found dismiss button by custom_id: {button_custom_id}"
-                                            )
-                                            break
-
-                            if dismiss_button and not getattr(
-                                dismiss_button, "disabled", False
-                            ):
-                                try:
-                                    logger.info(f"Step 2: Clicking dismiss button")
-                                    await dismiss_button.click()
-                                    logger.info(
-                                        "Successfully clicked dismiss button - message should be dismissed"
-                                    )
-                                    return
-                                except discord.errors.HTTPException as e:
-                                    logger.error(f"Failed to click dismiss button: {e}")
-                                    # Don't return error to user since the next-page already worked
-                                    return
-                            else:
-                                logger.warning(
-                                    "Could not find or click dismiss button, but next-page worked"
-                                )
-                                return
-
-                    except discord.errors.HTTPException as e:
-                        logger.error(f"Failed to click next-page button: {e}")
-                        await ctx.send(handle_command_error(e, ctx, "next_page_button"))
-                        return
-                    except Exception as e:
-                        logger.error(
-                            f"Unexpected error in two-step button process: {e}"
-                        )
-                        await ctx.send(handle_command_error(e, ctx, "two_step_process"))
-                        return
-                else:
-                    # Fallback: Try to find any enabled button (including dismiss)
-                    logger.info("No next-page button found, trying fallback logic")
-                    for button_info in all_buttons:
-                        if not button_info["disabled"]:
-                            try:
-                                logger.info(
-                                    f"Fallback: Clicking button: {button_info['custom_id']}"
-                                )
-                                await button_info["button"].click()
-                                logger.info("Fallback button clicked")
-                                return
-                            except Exception as e:
-                                logger.error(f"Fallback button click failed: {e}")
-                                continue
-
-                    await ctx.send("💀 **No clickable buttons found**")
-                    return
-
-            break
-        else:
-            logger.warning("No message from tip.cc bot found with components")
-            await ctx.send("💀 **Could not find tip.cc response message with buttons**")
-
-    @bot.command(name="confirm")
-    async def confirm(ctx):
-        """Manually check for and click Confirm button on tip.cc confirmation messages"""
-        # Check if user is admin
-        if not is_admin(ctx.author.id):
-            await ctx.send("💀 Admin only command bro!")
-            return
-
-        await ctx.send("🔍 **Looking for tip.cc confirmation messages...**")
-
-        found_confirmation = False
-        # Search recent messages for tip.cc confirmation embeds
-        async for message in ctx.channel.history(limit=20):
-            if (
-                message.author.id == 617037497574359050  # tip.cc bot ID
-                and message.embeds
-                and message.components
-            ):
-                embed = message.embeds[0]
-                if embed.title and "confirm" in embed.title.lower():
-                    found_confirmation = True
-                    logger.info(f"Found confirmation message: {embed.title}")
-
-                    # Look for Confirm button
-                    confirm_button = None
-                    for component in message.components:
-                        for child in getattr(component, "children", []):
-                            if (
-                                hasattr(child, "type")
-                                and child.type == discord.ComponentType.button
-                            ):
-                                button_label = getattr(child, "label", "").lower()
-                                button_custom_id = getattr(
-                                    child, "custom_id", ""
-                                ).lower()
-
-                                if (
-                                    button_label == "confirm"
-                                    or "confirm" in button_custom_id
-                                    or "accept" in button_custom_id
-                                ):
-                                    confirm_button = child
-                                    logger.info("Found Confirm button")
-                                    break
-
-                    if confirm_button and not getattr(
-                        confirm_button, "disabled", False
-                    ):
-                        try:
-                            await confirm_button.click()
-                            await ctx.send(
-                                "✅ **Successfully clicked Confirm button!**"
-                            )
-                            logger.info("Manually clicked Confirm button")
-                            return
-                        except Exception as e:
-                            await ctx.send(
-                                f"💀 **Failed to click Confirm button:** {str(e)}"
-                            )
-                            logger.error(f"Failed to click Confirm button: {e}")
-                            return
-                    else:
-                        await ctx.send("💀 **Confirm button not found or disabled**")
-                        return
-
-        if not found_confirmation:
-            await ctx.send("💀 **No tip.cc confirmation messages found**")
-
-    @bot.command(name="tip")
-    async def tip(
-        ctx, recipient: str, amount: str, currency: str, *, message: str = ""
-    ):
-        """Send a tip to a user using tip.cc (admin only)"""
-        if isinstance(ctx.channel, discord.DMChannel):
-            await ctx.send("⚠️ This command can only be used in a server, not in DMs!")
-            return
-        # Check if user is admin
-        if not is_admin(ctx.author.id):
-            await ctx.send(
-                "💀 **Admin only command bro!** You can't spend Jakey's money!"
-            )
-            return
-
-        try:
-            # Validate recipient format
-            if not recipient.startswith("<@") or not recipient.endswith(">"):
-                await ctx.send(
-                    "💀 **Invalid recipient format.** Use `@username` format."
-                )
-                return
-
-            # Send the tip
-            success = await bot.tipcc_manager.send_tip_command(
-                ctx.channel, recipient, amount, currency, message, str(ctx.author.id)
-            )
-
-            if success:
-                response = f"🎯 **Tip sent!**\n"
-                response += f"Sent {amount} {currency} to {recipient}"
-                if message:
-                    response += f" with message: {message}"
-                await ctx.send(response)
-            else:
-                await ctx.send(
-                    "💀 **Failed to send tip.** Make sure tip.cc bot is active in this channel."
-                )
-
-        except Exception as e:
-            await ctx.send(handle_command_error(e, ctx, "tip"))
-
-    @bot.command(name="airdrop")
-    async def airdrop(ctx, amount: str, currency: str, *, duration_and_maybe_for: str):
-        """Create an airdrop using tip.cc (admin only)"""
-        if isinstance(ctx.channel, discord.DMChannel):
-            await ctx.send("⚠️ This command can only be used in a server, not in DMs!")
-            return
-        # Check if user is admin
-        if not is_admin(ctx.author.id):
-            await ctx.send(
-                "💀 **Admin only command bro!** You can't create airdrops with Jakey's money!"
-            )
-            return
-
-        try:
-            # Handle the "for" keyword - users might type "for 5s" or just "5s"
-            duration = duration_and_maybe_for
-            if duration.lower().startswith("for "):
-                duration = duration[4:]  # Remove "for " prefix
-
-            # Send the airdrop
-            success = await bot.tipcc_manager.send_airdrop_command(
-                ctx.channel, amount, currency, duration
-            )
-
-            if success:
-                await ctx.send(
-                    f"🎁 **Airdrop created!**\nAirdropping {amount} {currency} for {duration}"
-                )
-            else:
-                await ctx.send(
-                    "💀 **Failed to create airdrop.** Make sure tip.cc bot is active in this channel."
-                )
-
-        except Exception as e:
-            await ctx.send(handle_command_error(e, ctx, "airdrop"))
-
-    @bot.command(name="transactions")
-    async def transactions(ctx, limit: int = 10):
-        """Show recent tip.cc transaction history"""
-        if isinstance(ctx.channel, discord.DMChannel):
-            await ctx.send("⚠️ This command can only be used in a server, not in DMs!")
-            return
-        # Check if user is admin
-        if not is_admin(ctx.author.id):
-            await ctx.send("💀 Admin only command bro!")
-            return
-
-        try:
-            transaction_history = await bot.tipcc_manager.get_transaction_history(limit)
-            await ctx.send(transaction_history)
-        except Exception as e:
-            await ctx.send(handle_command_error(e, ctx, "transactions"))
+        """Show Jakey's FatTips wallet balance and the top tippers (alias for bal)"""
+        await bal(ctx)
 
     @bot.command(name="tipstats")
     async def tipstats(ctx):
-        """Show tip.cc statistics and earnings"""
+        """Show Jakey's FatTips tipping statistics"""
         if isinstance(ctx.channel, discord.DMChannel):
             await ctx.send("⚠️ This command can only be used in a server, not in DMs!")
             return
@@ -2309,73 +1852,98 @@ def setup_commands(bot):
             await ctx.send("💀 Admin only command bro!")
             return
 
+        manager = _fattips_manager()
+        if manager is None:
+            await ctx.send(_fattips_disabled_message())
+            return
+
+        from config import FATTIPS_JAKEY_DISCORD_ID
+
         try:
-            stats = await bot.db.aget_transaction_stats()
+            stats = await manager.get_user_stats(FATTIPS_JAKEY_DISCORD_ID)
 
-            stats_message = f"📊 **Jakey's tip.cc Stats**\n\n"
-            stats_message += (
-                f"🎯 **Total Airdrops Won**: ${stats['total_airdrops_usd']:.2f}\n"
+            if "error" in stats:
+                await ctx.send(f"💀 **Error fetching stats:** {stats['error']}")
+                return
+
+            tips_sent = stats.get("tipsSent") or {}
+            tips_received = stats.get("tipsReceived") or {}
+            airdrops_created = stats.get("airdropsCreated") or {}
+
+            response = "📊 **Jakey's FatTips Stats**\n\n"
+            response += (
+                f"📤 **Tips Sent**: {tips_sent.get('count', 0)} "
+                f"(${float(tips_sent.get('totalUsd') or 0):,.2f})\n"
             )
-            stats_message += f"📤 **Total Tips Sent**: ${stats['total_sent_usd']:.2f}\n"
-            stats_message += (
-                f"📥 **Total Tips Received**: ${stats['total_received_usd']:.2f}\n"
+            response += (
+                f"📥 **Tips Received**: {tips_received.get('count', 0)} "
+                f"(${float(tips_received.get('totalUsd') or 0):,.2f})\n"
             )
+            response += (
+                f"🎁 **Airdrops Created**: {airdrops_created.get('count', 0)} "
+                f"(${float(airdrops_created.get('totalDistributed') or 0):,.2f} distributed)\n"
+            )
+            response += f"🏆 **Airdrops Won**: {stats.get('airdropsWon', 0)}\n"
 
-            # Check if the enhanced stats with airdrop spending are available
-            if "total_airdrop_spent_usd" in stats:
-                stats_message += f"💸 **Total Airdrops Spent**: ${stats['total_airdrop_spent_usd']:.2f}\n"
-                stats_message += (
-                    f"💰 **Net Profit**: ${stats['net_profit_usd']:.2f}\n\n"
-                )
-            else:
-                stats_message += (
-                    f"💰 **Net Profit**: ${stats['net_profit_usd']:.2f}\n\n"
-                )
-
-            # Show transaction counts
-            stats_message += "**Transaction Counts:**\n"
-            for tx_type, count in stats["transaction_counts"].items():
-                emoji = bot.tipcc_manager._get_transaction_emoji(tx_type)
-                stats_message += (
-                    f"{emoji} {tx_type.replace('_', ' ').title()}: {count}\n"
-                )
-
-            await ctx.send(stats_message)
-
+            await ctx.send(response)
         except Exception as e:
             await ctx.send(handle_command_error(e, ctx, "tipstats"))
 
+    @bot.command(name="transactions")
+    async def transactions(ctx, limit: int = 10):
+        """Show recent FatTips transaction history"""
+        if isinstance(ctx.channel, discord.DMChannel):
+            await ctx.send("⚠️ This command can only be used in a server, not in DMs!")
+            return
+        # Check if user is admin
+        if not is_admin(ctx.author.id):
+            await ctx.send("💀 Admin only command bro!")
+            return
+
+        manager = _fattips_manager()
+        if manager is None:
+            await ctx.send(_fattips_disabled_message())
+            return
+
+        from config import FATTIPS_JAKEY_DISCORD_ID
+
+        try:
+            limit = max(1, min(limit, 25))
+            history = await manager.get_formatted_transactions(
+                FATTIPS_JAKEY_DISCORD_ID, limit
+            )
+            await ctx.send(history)
+        except Exception as e:
+            await ctx.send(handle_command_error(e, ctx, "transactions"))
+
     @bot.command(name="clearstats")
     async def clearstats(ctx):
-        """Clear all tip.cc transaction history and stats (admin only)"""
+        """Clear legacy tip.cc transaction history and stats (admin only)"""
         # Check if user is admin
         if not is_admin(ctx.author.id):
             await ctx.send("💀 Admin only command bro!")
             return
 
         try:
-            # Clear tip.cc transactions
             success = await bot.db.aclear_tipcc_transactions()
             if success:
-                # Also clear balances to start completely fresh
-                balances_cleared = await bot.db.aclear_balances()
-
+                await bot.db.aclear_balances()
                 await ctx.send(
-                    "✅ **Tip.cc transaction history cleared!**\n"
+                    "✅ **Legacy tip.cc transaction history cleared!**\n"
                     "📊 All tipstats and transactions have been reset to zero.\n"
-                    "💰 Balances have also been cleared for a fresh start."
+                    "💰 Balances have also been cleared for a fresh start.\n"
+                    "*Tipping history now lives in the FatTips API.*"
                 )
             else:
                 await ctx.send(
                     "💀 **Failed to clear transaction history.** Check logs for details."
                 )
-
         except Exception as e:
             await ctx.send(handle_command_error(e, ctx, "clearstats"))
 
     @bot.command(name="airdropstatus")
     async def airdropstatus(ctx):
-        """Show current airdrop configuration and status"""
+        """Show current FatTips airdrop status"""
         if isinstance(ctx.channel, discord.DMChannel):
             await ctx.send("⚠️ This command can only be used in a server, not in DMs!")
             return
@@ -2384,91 +1952,43 @@ def setup_commands(bot):
             await ctx.send("💀 Admin only command bro!")
             return
 
-        from config import (
-            AIRDROP_CPM_MAX,
-            AIRDROP_CPM_MIN,
-            AIRDROP_DELAY_MAX,
-            AIRDROP_DELAY_MIN,
-            AIRDROP_DISABLE_AIRDROP,
-            AIRDROP_DISABLE_MATHDROP,
-            AIRDROP_DISABLE_PHRASEDROP,
-            AIRDROP_DISABLE_REDPACKET,
-            AIRDROP_DISABLE_TRIVIADROP,
-            AIRDROP_IGNORE_DROPS_UNDER,
-            AIRDROP_IGNORE_TIME_UNDER,
-            AIRDROP_IGNORE_USERS,
-            AIRDROP_PRESENCE,
-            AIRDROP_RANGE_DELAY,
-            AIRDROP_SERVER_WHITELIST,
-            AIRDROP_SMART_DELAY,
-        )
+        manager = _fattips_manager()
+        if manager is None:
+            await ctx.send(_fattips_disabled_message())
+            return
 
-        # Build status response
-        response = "**🎯 AIRDROP STATUS 💀**\n\n"
-        response += "**Configuration:**\n"
-        response += f"• Presence: {AIRDROP_PRESENCE}\n"
-        response += (
-            f"• Smart Delay: {'Enabled' if AIRDROP_SMART_DELAY else 'Disabled'}\n"
-        )
-        response += (
-            f"• Range Delay: {'Enabled' if AIRDROP_RANGE_DELAY else 'Disabled'}\n"
-        )
-        response += f"• Delay Range: {AIRDROP_DELAY_MIN}-{AIRDROP_DELAY_MAX}s\n"
-        response += f"• CPM: {AIRDROP_CPM_MIN}-{AIRDROP_CPM_MAX}\n"
+        from config import FATTIPS_JAKEY_DISCORD_ID
 
-        # Show ignore thresholds
-        if AIRDROP_IGNORE_DROPS_UNDER > 0:
-            response += f"• Ignore Drops Under: ${AIRDROP_IGNORE_DROPS_UNDER:.2f}\n"
-        if AIRDROP_IGNORE_TIME_UNDER > 0:
-            response += f"• Ignore Time Under: {AIRDROP_IGNORE_TIME_UNDER:.1f}s\n"
-        if AIRDROP_IGNORE_USERS:
-            ignore_count = len(
-                [u.strip() for u in AIRDROP_IGNORE_USERS.split(",") if u.strip()]
-            )
-            response += f"• Ignore Users: {ignore_count} users\n"
+        try:
+            airdrops = await manager.list_airdrops(limit=5)
+            balance = await manager.get_formatted_balance(FATTIPS_JAKEY_DISCORD_ID)
 
-        # Show whitelist status
-        if AIRDROP_SERVER_WHITELIST:
-            whitelist_servers = [
-                s.strip() for s in AIRDROP_SERVER_WHITELIST.split(",") if s.strip()
-            ]
-            response += (
-                f"• Server Whitelist: Enabled ({len(whitelist_servers)} servers)\n"
-            )
-        else:
-            response += "• Server Whitelist: Disabled (all servers)\n"
-        response += "\n"
+            if isinstance(airdrops, dict) and "error" in airdrops:
+                await ctx.send(f"💀 **Error fetching airdrops:** {airdrops['error']}")
+                return
 
-        # Show disabled features
-        disabled_features = []
-        if AIRDROP_DISABLE_AIRDROP:
-            disabled_features.append("Airdrop")
-        if AIRDROP_DISABLE_TRIVIADROP:
-            disabled_features.append("Trivia Drop")
-        if AIRDROP_DISABLE_MATHDROP:
-            disabled_features.append("Math Drop")
-        if AIRDROP_DISABLE_PHRASEDROP:
-            disabled_features.append("Phrase Drop")
-        if AIRDROP_DISABLE_REDPACKET:
-            disabled_features.append("Red Packet")
+            entries = airdrops.get("airdrops", []) if isinstance(airdrops, dict) else []
+            response = "**🎁 Airdrop Status**\n\n"
+            response += f"{balance}\n\n"
 
-        if disabled_features:
-            response += "**Disabled Features:**\n"
-            for feature in disabled_features:
-                response += f"• {feature}: Disabled\n"
-            response += "\n"
-        else:
-            response += "**All Features Enabled**\n\n"
+            if not entries:
+                response += "**Recent Airdrops:**\n📭 No airdrops found.\n"
+            else:
+                response += "**Recent Airdrops:**\n"
+                for entry in entries:
+                    status = entry.get("status", "UNKNOWN")
+                    pot = entry.get("potSize", entry.get("amountTotal", 0))
+                    participants = entry.get("participantCount", 0)
+                    max_participants = entry.get("maxParticipants", 0)
+                    response += (
+                        f"• `{status}` — {float(pot or 0):.4f} SOL "
+                        f"({participants}/{max_participants} participants)\n"
+                    )
 
-        # Show filters
-        response += "**Filters:**\n"
-        response += f"• Ignore drops under: ${AIRDROP_IGNORE_DROPS_UNDER:.2f}\n"
-        response += f"• Ignore time under: {AIRDROP_IGNORE_TIME_UNDER:.1f}s\n"
-        response += f"• Ignored users: {AIRDROP_IGNORE_USERS if AIRDROP_IGNORE_USERS else 'None'}\n"
-
-        # Send long message without truncation
-        await send_long_message(ctx.channel, response)
-
+            response += "\n*Ask Jakey in chat to create an airdrop.*"
+            await send_long_message(ctx.channel, response)
+        except Exception as e:
+            await ctx.send(handle_command_error(e, ctx, "airdropstatus"))
     # ==========================================
     # AI & MEDIA COMMANDS (3 commands)
     # ==========================================

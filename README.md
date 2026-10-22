@@ -32,7 +32,7 @@ This project is my passion project - a journey through full-stack development th
 - **Backend**: Python async services, REST APIs, database wizardry
 - **Frontend**: Discord interface with 35 commands that actually work
 - **Database**: SQLite with async ops and proper data modeling
-- **APIs**: Integrated with CoinMarketCap, SearXNG, tip.cc, and more
+- **APIs**: Integrated with CoinMarketCap, SearXNG, FatTips, and more
 
 ### 🧪 **Testing That Actually Happens**
 
@@ -50,7 +50,7 @@ This project is my passion project - a journey through full-stack development th
 
 ### 🎰 **The Fun Stuff**
 
-- **Crypto Tipping**: tip.cc integration with balance tracking
+- **Crypto Tipping**: FatTips integration with on-chain balance tracking
 - **Airdrop Automation**: Smart claiming system with server whitelist support, retry logic, and trivia auto-answering
 - **Gambling Tools**: Keno generator, bonus schedules, financial calcs
 - **Memory System**: Remembers your shit so conversations make sense
@@ -62,7 +62,7 @@ This project is my passion project - a journey through full-stack development th
 Jakey isn't just another Discord bot - he's your research assistant, financial advisor, and entertainment system all in one. He excels at:
 
 - **🔍 Research & Info**: Web search, crypto prices, AI conversations, image analysis, and audio generation
-- **💰 Finance & Crypto**: Live price tracking, tip.cc integration, transaction history, airdrop automation, and financial calculations
+- **💰 Finance & Crypto**: Live price tracking, FatTips integration, transaction history, airdrops, and financial calculations
 - **🎮 Entertainment**: Professional art generation (49 styles), gambling tools, time/date features, random generators, and persistent memory
 - **🤖 AI Features**: Contextual conversations, tool integration, multi-modal capabilities, and error recovery
 - **🛠️ Server Management**: Reaction roles, gender recognition, admin tools, webhook relays, and channel analytics
@@ -117,7 +117,7 @@ Jakey isn't just another Discord bot - he's your research assistant, financial a
 - **✅ Tests**: 81/81 passing (including 10 MCP integration tests)
 - **🎯 Commands**: 35 registered and functional across 8 categories
 - **🛠️ Tools**: 12 AI tools with function calling capabilities
-- **🔗 APIs**: 6+ external service integrations (Pollinations, OpenRouter, Arta, CoinMarketCap, SearXNG, tip.cc)
+- **🔗 APIs**: 6+ external service integrations (Pollinations, OpenRouter, Arta, CoinMarketCap, SearXNG, FatTips)
 - **💾 Database**: Async SQLite with connection pooling and comprehensive data modeling
 - **📊 Monitoring**: Enhanced logging, health checks, and performance metrics
 - **🧠 Memory**: MCP protocol implementation with dynamic port assignment
@@ -152,7 +152,7 @@ Jakey/
 ### 💰 Financial & Crypto Suite
 
 - **Live Market Data**: Real-time cryptocurrency prices and market information
-- **Tipping System**: tip.cc integration for seamless crypto transactions
+- **Tipping System**: FatTips integration for seamless crypto transactions
 - **Financial Tracking**: Balance monitoring, transaction history, and earnings analytics
 - **Airdrop Automation**: Intelligent claiming with retry logic, success tracking, and trivia auto-answering
 - **Investment Tools**: Price alerts, portfolio tracking, and market analysis
@@ -232,18 +232,18 @@ Jakey features 35 comprehensive commands across 8 categories, all with built-in 
 | **AI & Media** | 4 commands | Image generation, audio synthesis, image analysis    |
 | **Memory**     | 2 commands | User preference storage, friend management           |
 | **Gambling**   | 10 commands | Keno, bonus schedules, airdrop status, trivia, utilities |
-| **Financial**  | 3 commands | tip.cc balance tracking, transactions, statistics    |
+| **Financial**  | 5 commands | FatTips balance tracking, top tippers, transactions, statistics |
 | **Admin**      | 8 commands | Tipping, airdrops, user management, history clearing |
 | **Roles**      | 4 commands | Gender roles, reaction role management               |
 
 **Example Usage:**
 
 - `%image a beautiful sunset in van gogh style` - Generate professional artistic images
-- `%bal` - Check cryptocurrency balances with USD conversion (admin only)
+- `%bal` - Check Jake's wallet balance and the top tippers (admin only)
 - `%remember favorite_color blue` - Store user preferences
 - `%keno [count]` - Generate random Keno numbers with visual board (optional count 3-10)
 - `%triviastats` - Show trivia database statistics and health
-- `%clearstats` - Clear all tip.cc transaction history (admin only)
+- `%clearstats` - Clear legacy tip.cc transaction history (admin only)
 
 ## ⚙️ Configuration
 
@@ -251,7 +251,7 @@ Jakey features 35 comprehensive commands across 8 categories, all with built-in 
 
 - **Discord**: Token, presence, admin controls, guild blacklists
 - **AI**: Model preferences, rate limits, provider failover settings
-- **Financial**: tip.cc integration, airdrop claiming parameters
+- **Financial**: FatTips integration, tipping/airdrop parameters
 - **Memory**: MCP server settings, conversation history limits
 - **Tools**: API keys for external services (CoinMarketCap, SearXNG, etc.)
 
@@ -409,7 +409,7 @@ python -m unittest tests.test_commands.TestCommands.test_help  # Specific test
 
 - **AI**: [iflow.cn](https://platform.iflow.cn) free models (qwen3-max, deepseek-v3, etc.) via [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) OpenAI-compatible endpoints
 - **Image Generation**: Arta (49 artistic styles), Pollinations
-- **Financial**: CoinMarketCap (crypto prices), tip.cc (tipping)
+- **Financial**: CoinMarketCap (crypto prices), FatTips (tipping)
 - **Search**: Self-hosted SearXNG instance
 - **Memory**: MCP protocol implementation
 

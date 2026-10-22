@@ -170,13 +170,6 @@ def main():
         deps = init_dependencies(DISCORD_TOKEN)
         bot = JakeyBot(deps)
 
-        # Initialize TipCCManager with bot instance after bot is created
-        from utils.tipcc_manager import init_tipcc_manager
-
-        tipcc_manager = init_tipcc_manager(bot)
-        bot.tipcc_manager = tipcc_manager
-        deps.tipcc_manager = tipcc_manager
-
         # Initialize Discord tools with bot client
         from tools.tool_manager import tool_manager
 

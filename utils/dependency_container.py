@@ -12,7 +12,6 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from ai.openrouter import openrouter_api, OpenRouterAPI
 from data.database import db, DatabaseManager
 from tools.tool_manager import tool_manager, ToolManager
-from utils.tipcc_manager import TipCCManager
 from utils.fattips_manager import FatTipsManager, get_fattips_manager
 from tools.mcp_memory_client import MCPMemoryClient
 from typing import Optional, Any
@@ -32,7 +31,6 @@ class BotDependencies:
     tool_manager: ToolManager
     ai_client: OpenRouterAPI
     discord_token: str
-    tipcc_manager: Optional[TipCCManager] = None
     fattips_manager: Optional[FatTipsManager] = None
     mcp_memory_client: Optional[MCPMemoryClient] = None
     memory_backend: Optional[Any] = None
@@ -44,7 +42,6 @@ class BotDependencies:
     @classmethod
     def create_defaults(cls, discord_token: str) -> 'BotDependencies':
         """Factory method to create default dependencies"""
-        tipcc_manager = None
         from config import MCP_MEMORY_ENABLED, FATTIPS_ENABLED
         mcp_memory_client = MCPMemoryClient() if MCP_MEMORY_ENABLED else None
         
@@ -94,7 +91,6 @@ class BotDependencies:
             database=db,
             tool_manager=tool_manager,
             ai_client=openrouter_api,
-            tipcc_manager=tipcc_manager,
             fattips_manager=fattips_manager,
             mcp_memory_client=mcp_memory_client,
             memory_backend=memory_backend,

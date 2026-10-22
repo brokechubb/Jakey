@@ -54,8 +54,6 @@ class ToolManager:
             "search_user_memory": self.search_user_memory,
             "get_crypto_price": self.get_crypto_price,
             "get_stock_price": self.get_stock_price,
-            "tip_user": self.tip_user,
-            "check_balance": self.check_balance,
             "get_bonus_schedule": self.get_bonus_schedule,
             "web_search": self.web_search,
             "company_research": self.company_research,
@@ -179,8 +177,6 @@ class ToolManager:
         self.rate_limits = {
             "crypto_price": 1.0,  # 1 second between calls
             "stock_price": 1.0,  # 1 second between calls
-            "tip_user": 1.0,  # 1 second between calls
-            "check_balance": 1.0,  # 1 second between calls
             "get_bonus_schedule": 1.0,  # 1 second between calls
             "web_search": 2.0,  # 2 seconds between calls
             "company_research": 2.0,  # 2 seconds between calls
@@ -502,53 +498,6 @@ class ToolManager:
                             }
                         },
                         "required": ["symbol"],
-                    },
-                },
-            },
-            {
-                "type": "function",
-                "function": {
-                    "name": "tip_user",
-                    "description": "Tip another user through tip.cc",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "user_id": {
-                                "type": "string",
-                                "description": "Discord user ID of the recipient",
-                            },
-                            "amount": {
-                                "type": "string",
-                                "description": "Amount to tip (e.g., '100' or '5.5')",
-                            },
-                            "currency": {
-                                "type": "string",
-                                "description": "Currency to tip in (e.g., 'DOGE', 'BTC', 'USD')",
-                                "default": "DOGE",
-                            },
-                            "message": {
-                                "type": "string",
-                                "description": "Optional message to include with the tip",
-                            },
-                        },
-                        "required": ["user_id", "amount"],
-                    },
-                },
-            },
-            {
-                "type": "function",
-                "function": {
-                    "name": "check_balance",
-                    "description": "Check user's tip.cc balance",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "user_id": {
-                                "type": "string",
-                                "description": "Discord user ID",
-                            }
-                        },
-                        "required": ["user_id"],
                     },
                 },
             },
@@ -2037,63 +1986,6 @@ class ToolManager:
         except Exception as e:
             return f"Error getting stock price for {symbol}: {str(e)}"
 
-    def tip_user(
-        self, user_id: str, amount: str, currency: str = "USD", message: str = ""
-    ) -> str:
-        """Tip a user through tip.cc with rate limiting and validation"""
-        if not self._check_rate_limit("tip_user"):
-            return "Rate limit exceeded. Please wait before tipping again."
-
-        try:
-            # Validate tip parameters using security framework
-            try:
-                import sys
-                from pathlib import Path
-
-                sys.path.insert(0, str(Path(__file__).parent.parent))
-                from utils.security_validator import validator
-
-                is_valid, error = validator.validate_tip_command(
-                    f"<@{user_id}>", amount, currency, message
-                )
-                if not is_valid:
-                    return f"Validation error: {error}"
-            except ImportError:
-                # Fallback validation
-                if not user_id or not user_id.strip():
-                    return "Invalid user ID"
-                if not amount or not amount.strip():
-                    return "Invalid amount"
-
-            # Format the tip command safely
-            recipient = f"<@{user_id.strip()}>"
-            amount_safe = amount.strip()
-            currency_safe = currency.upper().strip()
-            message_safe = message.strip() if message else ""
-
-            tip_command = f"$tip {recipient} {amount_safe} {currency_safe}"
-            if message_safe:
-                tip_command += f" {message_safe}"
-            return f"Tip command prepared: {tip_command}\nPlease use this command in a channel where the tip.cc bot is active."
-
-        except Exception as e:
-            return f"Error preparing tip: {str(e)}"
-
-    def check_balance(self, user_id: str) -> str:
-        """Check balance through tip.cc with rate limiting"""
-        if not self._check_rate_limit("check_balance"):
-            return (
-                "Rate limit exceeded. Please wait before checking your balance again."
-            )
-
-        try:
-            # Format the balance command
-            balance_command = "$balance"
-            return f"Balance command prepared: {balance_command}\nPlease use this command in a channel where the tip.cc bot is active."
-
-        except Exception as e:
-            return f"Error preparing balance check: {str(e)}"
-
     def get_bonus_schedule(self, site: str, frequency: str) -> str:
         """Get bonus schedule information with rate limiting"""
         if not self._check_rate_limit("get_bonus_schedule"):
@@ -3497,7 +3389,6 @@ class ToolManager:
                 "get_stock_price",
                 "generate_image",
                 "analyze_image",
-                "check_balance",
                 "get_bonus_schedule",
             ]
 

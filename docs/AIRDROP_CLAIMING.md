@@ -1,103 +1,44 @@
-# Airdrop Claiming System
+# Airdrop Claiming — REMOVED
 
-Jakey includes an automated airdrop claiming system that can participate in various types of cryptocurrency drops on Discord. The system is designed to automatically detect and claim different types of airdrops from the tip.cc bot.
+## Status
 
-## Supported Drop Types
+The automated airdrop claiming system has been **removed**. It depended
+entirely on the tip.cc Discord bot, which is no longer in production.
 
-The bot can automatically claim the following types of airdrops:
+## What it did
 
-1. **Standard Airdrops** (`$airdrop`) - Clicks the claim button automatically
-2. **Trivia Drops** (`$triviadrop`) - Automatically answers trivia questions
-3. **Math Drops** (`$mathdrop`) - Solves basic math problems
-4. **Phrase Drops** (`$phrasedrop`) - Repeats the required phrase
-5. **Red Packets** (`$redpacket`) - Claims red packet rewards
+The old system watched for `$airdrop`, `$triviadrop`, `$mathdrop`,
+`$phrasedrop` and `$redpacket` chat commands, waited for the tip.cc bot to
+reply with an embed, then:
 
-## Configuration
+- clicked the "enter" button on airdrop drops
+- typed the answer for phrase drops
+- solved and typed the answer for math drops
+- looked up and clicked the right answer for trivia drops
+- claimed red packets
 
-The airdrop system can be configured through environment variables in your `.env` file:
+## What was removed
 
-### Delay Settings
-- `AIRDROP_SMART_DELAY` (default: true) - Uses smart delay based on drop timer
-- `AIRDROP_RANGE_DELAY` (default: false) - Uses random delay within a range
-- `AIRDROP_DELAY_MIN` (default: 0.0) - Minimum delay in seconds
-- `AIRDROP_DELAY_MAX` (default: 1.0) - Maximum delay in seconds
+- `utils/jakey_airdrop.py` — a standalone drop-sniper self-bot. It was never
+  imported by the main bot and still contained a placeholder
+  `client.run("YOUR_TOKEN_HERE")` call.
+- `process_airdrop_command()` and its helpers (`typing_delay`,
+  `safe_eval_math`, `maybe_delay`, `_extract_drop_value`,
+  `_try_random_trivia_button`) in `bot/client.py`.
+- The `$airdrop`/`$triviadrop`/... detection block in `on_message`.
+- The `AIRDROP_*` environment variables still exist in `config.py` and are
+  harmless, but nothing reads them for drop-sniping any more.
 
-### Participation Controls
-- `AIRDROP_IGNORE_DROPS_UNDER` (default: 0.0) - Ignore drops worth less than this amount
-- `AIRDROP_IGNORE_TIME_UNDER` (default: 0.0) - Ignore drops with less than this time remaining
-- `AIRDROP_IGNORE_USERS` (default: "") - Comma-separated list of user IDs to ignore
-- `AIRDROP_SERVER_WHITELIST` (default: "") - Comma-separated list of server IDs where airdrops should be collected
+## What replaced it
 
-### Drop Type Toggles
-- `AIRDROP_DISABLE_AIRDROP` (default: false) - Disable standard airdrop claiming
-- `AIRDROP_DISABLE_TRIVIADROP` (default: false) - Disable trivia drop claiming
-- `AIRDROP_DISABLE_MATHDROP` (default: false) - Disable math drop claiming
-- `AIRDROP_DISABLE_PHRASEDROP` (default: false) - Disable phrase drop claiming
-- `AIRDROP_DISABLE_REDPACKET` (default: false) - Disable red packet claiming
+Airdrops are now created and claimed through the FatTips API, driven by the
+AI tools rather than by sniffing a chat bot:
 
-### Typing Simulation
-- `AIRDROP_CPM_MIN` (default: 200) - Minimum characters per minute for typing simulation
-- `AIRDROP_CPM_MAX` (default: 310) - Maximum characters per minute for typing simulation
+- `fattips_create_airdrop` — create an airdrop
+- `fattips_claim_airdrop` — claim an airdrop
+- `fattips_list_airdrops` — list airdrops
+- `fattips_create_rain` — drop to multiple winners at once
 
-### Phrase Sanitization
-- `PHRASE_SANITIZE_ENABLED` (default: true) - Enable phrase sanitization for phrasedrops
-- Automatically removes invisible Unicode characters and formatting that can cause "no copy and pasting" rejections
-- Normalizes text to prevent detection of copied phrases
+Admins can see the current state with `%airdropstatus`.
 
-## How It Works
-
-1. **Server Filtering**: Checks if the server is in the whitelist (if configured)
-2. **Detection**: The bot monitors all channels it has access to for airdrop commands (`$airdrop`, `$triviadrop`, etc.)
-3. **Response Waiting**: It waits for the tip.cc bot to respond with the actual drop message (up to 15 seconds)
-4. **Delay Application**: Applies configured delays before claiming (smart, range, or fixed)
-5. **Claim Execution**: Automatically claims the drop using appropriate methods:
-    - Button clicks for standard airdrops and red packets
-    - Automated responses for phrase, math, and trivia drops
-    - Phrase sanitization for phrasedrops to avoid copy/paste detection
-6. **Retry Logic**: Implements retry logic with exponential backoff for failed interactions
-
-## Error Handling
-
-The system includes robust error handling:
-
-- **Timeout Protection**: All Discord interactions have 10-second timeouts
-- **Retry Logic**: Failed button clicks are retried up to 3 times with exponential backoff
-- **Error Logging**: All failures are logged for debugging
-- **Graceful Degradation**: System continues operating even if individual claims fail
-
-## Requirements
-
-- The bot must be in the same Discord server as the tip.cc bot
-- The bot must have permission to read messages and send messages in drop channels
-- The tip.cc bot must be active and functioning properly
-
-## Server Whitelist
-
-The server whitelist feature allows you to restrict airdrop collection to specific Discord servers only:
-
-### Configuration
-```bash
-# Only collect airdrops in specific servers
-AIRDROP_SERVER_WHITELIST=123456789012345678,987654321098765432
-
-# Collect in all servers (default)
-AIRDROP_SERVER_WHITELIST=
-```
-
-### Behavior
-- **Empty whitelist**: Bot collects airdrops in all servers
-- **Populated whitelist**: Bot ONLY collects in specified servers
-- **Status Display**: Use `%airdrop` command to see whitelist status
-
-### How to Get Server IDs
-1. Enable Developer Mode in Discord settings
-2. Right-click on server name → "Copy Server ID"
-
-## Best Practices
-
-1. **Rate Limiting**: Configure appropriate delays to avoid being rate-limited
-2. **Channel Permissions**: Ensure the bot has proper permissions in all drop channels
-3. **Monitoring**: Regularly check logs for failed claims
-4. **Value Filtering**: Use `AIRDROP_IGNORE_DROPS_UNDER` to avoid claiming low-value drops
-5. **Selective Participation**: Disable specific drop types that may not be worth your time
-6. **Server Control**: Use the whitelist to focus on specific communities and reduce bot load
+See [`FATTIPS_API.md`](FATTIPS_API.md) for details.

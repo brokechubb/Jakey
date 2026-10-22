@@ -12,7 +12,7 @@ Comprehensive documentation for Jakey, the Discord self-bot with AI capabilities
 
 ### Feature Documentation
 
-- [TIPCC_INTEGRATION.md](TIPCC_INTEGRATION.md) - Crypto tipping and balance tracking
+- [FATTIPS_API.md](FATTIPS_API.md) - Crypto tipping, airdrops, and balance tracking
 - [ARTA_IMAGE_GENERATION.md](ARTA_IMAGE_GENERATION.md) - Artistic image generation (49 styles)
 - [AIRDROP_CLAIMING.md](AIRDROP_CLAIMING.md) - Automated airdrop claiming
 - [AIRDROP_SERVER_WHITELIST.md](AIRDROP_SERVER_WHITELIST.md) - Server whitelist configuration
@@ -55,7 +55,7 @@ Comprehensive documentation for Jakey, the Discord self-bot with AI capabilities
 
 - Professional image generation with 49 artistic styles
 - Self-hosted SearXNG web search
-- Comprehensive tip.cc integration with balance tracking
+- Comprehensive FatTips integration with balance tracking
 - Automated airdrop claiming with server whitelist support
 - AI-powered welcome messages
 - Rate-limited API integration

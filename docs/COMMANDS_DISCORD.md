@@ -8,7 +8,7 @@ A Discord-formatted guide to all 51 commands. Copy/paste sections as needed!
 
 **51 Commands across 10 Categories:**
 > 🎮 Core (6) • 🤖 AI Models (5) • 🧠 Memory (5) • 🎨 Media (3) • 👤 User/Channel (5)
-> 🎰 Gambling (4) • 💰 tip.cc (9) • 📊 Queue (2) • ❓ Trivia (6) • ⚙️ Management (6)
+> 🎰 Gambling (4) • 💰 FatTips (5) • 📊 Queue (2) • ❓ Trivia (6) • ⚙️ Management (6)
 
 ---
 
@@ -100,21 +100,18 @@ A Discord-formatted guide to all 51 commands. Copy/paste sections as needed!
 
 ---
 
-## 💰 TIP.CC COMMANDS (Admin Only)
+## 💰 FATTIPS COMMANDS (Admin Only)
 
 ```
-%bal / %bals        → Check tip.cc balances
-%confirm            → Click Confirm on tip.cc messages
-%tip @user <amt> <currency> [msg]
-                    → Example: %tip @user 100 DOGE
-%airdrop <amt> <currency> <duration>
-                    → Example: %airdrop 1000 DOGE 5m
-
+%bal / %bals        → Jakey's wallet balance + top tippers
 %transactions [limit] → Show transaction history
 %tipstats           → Tip statistics and earnings
-%clearstats         → Clear all tip.cc stats ⚠️
-%airdropstatus      → Airdrop configuration status
+%clearstats         → Clear legacy tip.cc stats ⚠️
+%airdropstatus      → Airdrop status
 ```
+
+> Tipping and airdrops are handled by the FatTips API — just ask Jakey in chat
+> (it has `fattips_send_tip`, `fattips_create_airdrop`, `fattips_create_rain`).
 
 ---
 
@@ -195,7 +192,7 @@ Set `ADMIN_USER_IDS` in your `.env` file with comma-separated Discord user IDs.
 - Memory/history clearing
 - Queue management
 - Role & keyword management
-- tip.cc commands
+- FatTips commands
 - Trivia administration
 
 ---

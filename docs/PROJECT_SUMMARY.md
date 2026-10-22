@@ -23,12 +23,12 @@ Jakey is a Discord self-bot with advanced AI integration, professional artistic 
 - Intelligent memory system for user preferences and facts
 - Real-time web search with self-hosted SearXNG
 
-### tip.cc Integration
+### FatTips Integration
 
-- **Comprehensive Balance Tracking**: Automatic tracking of all cryptocurrency balances with USD value conversion
+- **Comprehensive Balance Tracking**: On-chain wallet balances for SOL/USDC/USDT
 - **Transaction History**: Detailed logging of all tips, airdrops, deposits, and withdrawals
-- **Smart Command Sending**: Properly formatted tip.cc commands
-- **Earnings Statistics**: Track tips sent/received, airdrop winnings, and net profit
+- **Tipping and Airdrops**: Tips, batch tips, rain, and airdrops via the FatTips API
+- **Earnings Statistics**: Track tips sent/received, airdrops created, and leaderboards
 - **Multi-Currency Support**: Handle all supported cryptocurrencies with real-time price conversion
 
 ### Airdrop System
@@ -81,11 +81,13 @@ Jakey is a Discord self-bot with advanced AI integration, professional artistic 
 - `%channelstats` - Channel conversation statistics
 - `%ind_addr` - Random Indian name/address generator
 
-### tip.cc Commands (Admin Only) (3)
+### FatTips Commands (Admin Only) (5)
 
-- `%bal` / `%bals` - Balance tracking
+- `%bal` / `%bals` - Wallet balance and top tippers
 - `%transactions [limit]` - Transaction history
 - `%tipstats` - Comprehensive tip statistics
+- `%airdropstatus` - Airdrop status
+- `%clearstats` - Clear legacy tip.cc history
 
 ### Admin Commands (2)
 

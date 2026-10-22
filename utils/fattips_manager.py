@@ -43,6 +43,13 @@ class FatTipsManager:
         # Transaction logging
         self._setup_transaction_logging()
 
+        # Tip thank-you rate limiting: user_id -> last acknowledgment timestamp
+        self.thank_you_cooldown: Dict[str, float] = {}
+
+        # Set once the deployed API proves it lacks the pre-aggregated
+        # leaderboard routes, so we stop probing for them.
+        self._leaderboard_preaggregated_available = True
+
     def _setup_transaction_logging(self):
         """Set up dedicated logger for FatTips transactions"""
         self.tx_logger = logging.getLogger("fattips_transactions")
@@ -83,7 +90,12 @@ class FatTipsManager:
             "get_swap_quote": 2.0,
             "execute_swap": 2.0,
             "get_supported_tokens": 60.0,  # Cache for 1 minute
-            "get_leaderboard": 60.0,  # Cache for 1 minute
+            "get_leaderboard": 5.0,  # Leaderboard endpoints
+            "get_leaderboard_tippers": 5.0,
+            "get_leaderboard_receivers": 5.0,
+            "get_leaderboard_stats": 5.0,
+            "get_leaderboard_aggregate_from": 5.0,
+            "get_leaderboard_aggregate_to": 5.0,
         }
         
         # Cache for expensive operations
@@ -481,41 +493,171 @@ class FatTipsManager:
         return result
 
     # Leaderboard Operations
+    async def _aggregate_leaderboard(self, field: str, limit: int) -> List[Dict[str, Any]]:
+        """Build a leaderboard by aggregating the global confirmed-tips feed.
+
+        The deployed FatTips API exposes /api/leaderboard/transactions but not
+        always the pre-aggregated top-tippers/top-receivers routes, so fall
+        back to summing the largest confirmed tips ourselves.
+        """
+        side = "from" if field == "fromId" else "to"
+        result = await self._make_request(
+            "GET",
+            "/api/leaderboard/transactions"
+            "?txType=TIP&status=CONFIRMED&limit=200&sortBy=amountUsd&sortOrder=desc",
+            operation=f"get_leaderboard_aggregate_{side}",
+        )
+
+        if not isinstance(result, dict):
+            return []
+        rows = result.get("data") or []
+        if not isinstance(rows, list):
+            return []
+
+        totals: Dict[str, Dict[str, float]] = {}
+        for tx in rows:
+            if not isinstance(tx, dict):
+                continue
+            if tx.get("txType") != "TIP" or tx.get("status") != "CONFIRMED":
+                continue
+            user_id = tx.get(field)
+            if not user_id:
+                continue
+            entry = totals.setdefault(user_id, {"usd": 0.0, "count": 0.0})
+            try:
+                entry["usd"] += float(tx.get("amountUsd") or 0)
+            except (TypeError, ValueError):
+                pass
+            entry["count"] += 1
+
+        ranked = sorted(totals.items(), key=lambda kv: -kv[1]["usd"])[:limit]
+        if field == "fromId":
+            return [
+                {
+                    "discordId": user_id,
+                    "totalTippedUsd": entry["usd"],
+                    "tipCount": int(entry["count"]),
+                }
+                for user_id, entry in ranked
+            ]
+        return [
+            {
+                "discordId": user_id,
+                "totalReceivedUsd": entry["usd"],
+                "tipCount": int(entry["count"]),
+            }
+            for user_id, entry in ranked
+        ]
+
     async def get_top_tippers(self, limit: int = 10, use_cache: bool = True) -> List[Dict[str, Any]]:
         """Get top tippers leaderboard"""
         cache_key = "top_tippers"
-        
+
         # Check cache
         if use_cache and cache_key in self._cache:
             cached_time, cached_data = self._cache[cache_key]
             if asyncio.get_event_loop().time() - cached_time < self._cache_ttl.get("leaderboard", 300):
                 return cached_data
-        
-        result = await self._make_request("GET", f"/api/leaderboard/top-tippers?limit={limit}", operation="get_leaderboard")
-        
+
+        result = None
+        if self._leaderboard_preaggregated_available:
+            result = await self._make_request(
+                "GET",
+                f"/api/leaderboard/top-tippers?limit={limit}",
+                operation="get_leaderboard_tippers",
+            )
+            if not isinstance(result, list):
+                # Deployed API builds may not expose the pre-aggregated route
+                self._leaderboard_preaggregated_available = False
+                logger.info(
+                    "FatTips: leaderboard top-tippers route unavailable, "
+                    "using aggregated transaction feed"
+                )
+
+        if not isinstance(result, list):
+            result = await self._aggregate_leaderboard("fromId", limit)
+
         # Update cache
         if isinstance(result, list):
             self._cache[cache_key] = (asyncio.get_event_loop().time(), result)
-        
+
         return result
 
     async def get_top_receivers(self, limit: int = 10, use_cache: bool = True) -> List[Dict[str, Any]]:
         """Get top receivers leaderboard"""
         cache_key = "top_receivers"
-        
+
         # Check cache
         if use_cache and cache_key in self._cache:
             cached_time, cached_data = self._cache[cache_key]
             if asyncio.get_event_loop().time() - cached_time < self._cache_ttl.get("leaderboard", 300):
                 return cached_data
-        
-        result = await self._make_request("GET", f"/api/leaderboard/top-receivers?limit={limit}", operation="get_leaderboard")
-        
+
+        result = None
+        if self._leaderboard_preaggregated_available:
+            result = await self._make_request(
+                "GET",
+                f"/api/leaderboard/top-receivers?limit={limit}",
+                operation="get_leaderboard_receivers",
+            )
+            if not isinstance(result, list):
+                self._leaderboard_preaggregated_available = False
+                logger.info(
+                    "FatTips: leaderboard top-receivers route unavailable, "
+                    "using aggregated transaction feed"
+                )
+
+        if not isinstance(result, list):
+            result = await self._aggregate_leaderboard("toId", limit)
+
         # Update cache
         if isinstance(result, list):
             self._cache[cache_key] = (asyncio.get_event_loop().time(), result)
-        
+
         return result
+
+    async def get_user_stats(self, discord_id: str) -> Dict[str, Any]:
+        """Get aggregate tipping stats for a user (sent/received/airdrops)."""
+        return await self._make_request(
+            "GET",
+            f"/api/leaderboard/user-stats?discordId={discord_id}",
+            operation="get_leaderboard_stats",
+        )
+
+    async def get_formatted_leaderboard(self, type: str = "tippers", limit: int = 5) -> str:
+        """Format a leaderboard for display.
+
+        Args:
+            type: "tippers" or "receivers"
+            limit: number of entries to show
+        """
+        if type.lower() == "receivers":
+            entries = await self.get_top_receivers(limit)
+            title = "🏆 Top Receivers"
+            value_key = "totalReceivedUsd"
+        else:
+            entries = await self.get_top_tippers(limit)
+            title = "🏆 Top Tippers"
+            value_key = "totalTippedUsd"
+
+        if isinstance(entries, dict) and "error" in entries:
+            return f"❌ Leaderboard unavailable: {entries['error']}"
+        if not entries:
+            return f"📭 No {type} recorded yet."
+
+        lines = [f"**{title}**\n"]
+        for index, entry in enumerate(entries[:limit], 1):
+            medal = {1: "🥇", 2: "🥈", 3: "🥉"}.get(index, f"#{index}")
+            user_id = entry.get("discordId", "Unknown")
+            try:
+                value = float(entry.get(value_key) or 0)
+            except (TypeError, ValueError):
+                value = 0.0
+            count = entry.get("tipCount")
+            suffix = f" ({count} tips)" if count else ""
+            lines.append(f"{medal} <@{user_id}> — ${value:,.2f}{suffix}")
+
+        return "\n".join(lines)
 
     # Utility Methods
     async def has_wallet(self, discord_id: str) -> bool:
@@ -666,15 +808,14 @@ class FatTipsManager:
             if not TIP_THANK_YOU_ENABLED:
                 return
             
-            # Rate limit acknowledgment (use bot's thank_you_cooldown if available)
-            if hasattr(self.bot, 'tipcc_manager') and hasattr(self.bot.tipcc_manager, 'thank_you_cooldown'):
-                current_time = time.time()
-                if sender_id in self.bot.tipcc_manager.thank_you_cooldown:
-                    if current_time - self.bot.tipcc_manager.thank_you_cooldown[sender_id] < TIP_THANK_YOU_COOLDOWN:
-                        logger.debug(f"FatTips tip acknowledgment on cooldown for user {sender_id}")
-                        return
-                self.bot.tipcc_manager.thank_you_cooldown[sender_id] = current_time
-            
+            # Rate limit acknowledgment (per-sender cooldown)
+            current_time = time.time()
+            if sender_id in self.thank_you_cooldown:
+                if current_time - self.thank_you_cooldown[sender_id] < TIP_THANK_YOU_COOLDOWN:
+                    logger.debug(f"FatTips tip acknowledgment on cooldown for user {sender_id}")
+                    return
+            self.thank_you_cooldown[sender_id] = current_time
+
             # Select random thank you message
             thank_you_message = random.choice(TIP_THANK_YOU_MESSAGES)
             thank_you_emoji = random.choice(TIP_THANK_YOU_EMOJIS)

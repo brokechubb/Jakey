@@ -12,7 +12,7 @@ Jakey supports 51 commands across 10 categories:
 - **AI & Media Commands** (3): Image generation, audio, image analysis
 - **User & Channel Commands** (5): User info, friends, history management
 - **Gambling & Utility Commands** (4): Gambling tools and utilities
-- **tip.cc Commands** (9): Cryptocurrency tipping, balances, and tracking
+- **FatTips Commands** (5): Wallet balance, top tippers, transactions, and stats
 - **Trivia Commands** (6): Trivia database management and search
 - **Role & Keyword Management Commands** (9): Reaction roles, gender roles, keywords
 - **System Commands** (1): Cache management
@@ -53,7 +53,7 @@ Show comprehensive help information about admin-only commands.
 
 **Usage**: `%adminhelp`
 
-**Response**: Shows a formatted help message with all admin commands including AI management, user/channel management, reaction roles, gender roles, keywords, tip.cc, and trivia commands.
+**Response**: Shows a formatted help message with all admin commands including AI management, user/channel management, reaction roles, gender roles, keywords, FatTips, and trivia commands.
 
 **Note**: This command is restricted to admin users only.
 
@@ -364,61 +364,22 @@ Generate a random Indian name and address.
 
 ---
 
-## tip.cc Commands
+## FatTips Commands
 
 ### %bal / %bals (Admin Only)
 
-Check tip.cc balances and click button on response.
+Show Jakey's FatTips wallet balance and the top tippers.
 
 **Usage**: `%bal` or `%bals`
 
-**Response**: Shows balance information with interactive button for detailed breakdown.
-
-**Note**: This command is restricted to admin users only.
-
-### %confirm (Admin Only)
-
-Manually check for and click Confirm button on tip.cc confirmation messages.
-
-**Usage**: `%confirm`
-
-**Response**: Searches for and interacts with tip.cc confirmation messages.
-
-**Note**: This command is restricted to admin users only.
-
-### %tip <recipient> <amount> <currency> [message] (Admin Only)
-
-Send a tip to a user using tip.cc.
-
-**Usage**: `%tip <recipient> <amount> <currency> [message]`
-
-**Examples**:
-
-- `%tip @user 100 DOGE`
-- `%tip @user 5 USD Thanks for the help`
-
-**Response**: Sends properly formatted tip command to tip.cc bot.
-
-**Note**: This command is restricted to admin users only.
-
-### %airdrop <amount> <currency> <duration> (Admin Only)
-
-Create an airdrop using tip.cc.
-
-**Usage**: `%airdrop <amount> <currency> [for] <duration>`
-
-**Examples**:
-
-- `%airdrop 1000 DOGE 5m`
-- `%airdrop 10 USD 10m`
-
-**Response**: Creates airdrop with specified parameters.
+**Response**: Shows Jakey's SOL/USDC/USDT wallet balance followed by the
+top tippers leaderboard.
 
 **Note**: This command is restricted to admin users only.
 
 ### %transactions [limit] (Admin Only)
 
-Show recent tip.cc transaction history.
+Show recent FatTips transaction history.
 
 **Usage**: `%transactions [limit]`
 
@@ -433,23 +394,25 @@ Show recent tip.cc transaction history.
 
 ### %tipstats (Admin Only)
 
-Show tip.cc statistics and earnings.
+Show FatTips statistics and earnings.
 
 **Usage**: `%tipstats`
 
-**Response**: Shows comprehensive statistics including tips sent/received, airdrop winnings, and net profit.
+**Response**: Shows comprehensive statistics including tips sent/received,
+airdrops created, and airdrops won.
 
 **Note**: This command is restricted to admin users only.
 
 ### %clearstats (Admin Only)
 
-Clear all tip.cc transaction history and statistics.
+Clear the legacy tip.cc transaction history and statistics.
 
 **Usage**: `%clearstats`
 
-**Response**: Clears all tip.cc transactions and balances for a fresh start.
+**Response**: Clears all legacy tip.cc transactions and balances for a fresh start.
 
 **Note**: This command is restricted to admin users only and cannot be undone.
+Tipping history now lives in the FatTips API and is not affected.
 
 ### %airdropstatus (Admin Only)
 
@@ -765,13 +728,12 @@ The following commands are restricted to admin users only:
 - `%enable_keyword` - Enable a disabled keyword
 - `%disable_keyword` - Disable a keyword
 
-**tip.cc Commands:**
+**FatTips Commands:**
 
-- `%bal` / `%bals` - Check tip.cc balances
-- `%confirm` - Click Confirm button on tip.cc messages
+- `%bal` / `%bals` - Show Jake's wallet balance and top tippers
 - `%transactions [limit]` - Show recent transaction history
-- `%tipstats` - Show tip.cc statistics and earnings
-- `%clearstats` - Clear all tip.cc transaction history
+- `%tipstats` - Show FatTips statistics and earnings
+- `%clearstats` - Clear legacy tip.cc transaction history
 - `%airdropstatus` - Show airdrop configuration and status
 - `%tip` - Send tips
 - `%airdrop` - Create airdrops
@@ -863,7 +825,7 @@ Commands include proper error handling and will inform users of:
 %ind_addr
 ```
 
-### tip.cc Commands
+### FatTips Commands
 
 ```
 %bal

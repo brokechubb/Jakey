@@ -151,7 +151,7 @@ DM_BLOCKED_TOOLS = {
     "play_trivia", "start_trivia_session",
     "generate_keno_numbers",
     # Tipping / crypto
-    "tip_user", "fattips_get_balance", "fattips_send_tip", "fattips_send_batch_tip",
+    "fattips_get_balance", "fattips_send_tip", "fattips_send_batch_tip",
     "fattips_create_airdrop", "fattips_claim_airdrop", "fattips_list_airdrops",
     "fattips_create_rain", "fattips_get_wallet", "fattips_create_wallet",
     "fattips_get_transactions", "fattips_withdraw", "fattips_get_swap_quote",
@@ -1021,21 +1021,6 @@ def handle_command_error(error: Exception, ctx, command_name: str) -> str:
 
 
 from config import (
-    AIRDROP_CPM_MAX,
-    AIRDROP_CPM_MIN,
-    AIRDROP_DELAY_MAX,
-    AIRDROP_DELAY_MIN,
-    AIRDROP_DISABLE_AIRDROP,
-    AIRDROP_DISABLE_MATHDROP,
-    AIRDROP_DISABLE_PHRASEDROP,
-    AIRDROP_DISABLE_REDPACKET,
-    AIRDROP_DISABLE_TRIVIADROP,
-    AIRDROP_IGNORE_DROPS_UNDER,
-    AIRDROP_IGNORE_TIME_UNDER,
-    AIRDROP_IGNORE_USERS,
-    AIRDROP_RANGE_DELAY,
-    AIRDROP_SERVER_WHITELIST,
-    AIRDROP_SMART_DELAY,
     AUTO_MEMORY_CLEANUP_ENABLED,
     BLOCKED_ROLE_IDS,
     AUTO_MEMORY_EXTRACTION_CONFIDENCE_THRESHOLD,
@@ -1103,7 +1088,6 @@ class JakeyBot(commands.Bot):
         self.db = dependencies.database
         self.tool_manager = dependencies.tool_manager
         self.image_generator = image_generator  # Keep global for now
-        self.tipcc_manager = dependencies.tipcc_manager
 
         # Message queue integration (will be initialized in main.py if enabled)
         self.message_queue_integration = None  # type: Optional[Any]
@@ -1347,10 +1331,12 @@ class JakeyBot(commands.Bot):
               "round", "next question",
               "leaderboard"],
              {"generate_keno_numbers", "play_trivia", "start_trivia_session"}),
-            # Legacy tip.cc
+            # Tipping / airdrops (FatTips)
             (["tip.cc", "tipcc", "bonus", "airdrop",
               "free coins", "faucet", "claim", "giveaway", "give away", "drop"],
-             {"tip_user", "check_balance", "get_bonus_schedule"}),
+             {"fattips_send_tip", "fattips_get_balance",
+              "fattips_create_airdrop", "fattips_list_airdrops",
+              "fattips_create_rain", "get_bonus_schedule"}),
         ]
 
         wanted = set(ALWAYS_INCLUDE)
@@ -1819,16 +1805,6 @@ class JakeyBot(commands.Bot):
             logger.debug("Ignoring message from self to prevent loops")
             return
 
-        # Handle tip.cc bot messages (special case - need to parse even from bots)
-        if (
-            message.author.bot and message.author.id == 617037497574359050
-        ):  # tip.cc bot ID
-            logger.debug("Processing tip.cc bot message")
-            try:
-                await self.tipcc_manager.handle_tip_cc_response(message)
-            except Exception as e:
-                logger.error(f"Error handling tip.cc message: {e}")
-            return  # Don't process further as regular message
 
         # WEBHOOK RELAY FUNCTIONALITY
         if USE_WEBHOOK_RELAY and WEBHOOK_RELAY_MAPPINGS:
@@ -2232,20 +2208,6 @@ class JakeyBot(commands.Bot):
                 await message.channel.send("wen?")
             return  # Don't process as regular message
 
-        # Check for airdrop commands
-        content = message.content.lower()
-        if content.startswith(
-            (
-                "$airdrop",
-                "$triviadrop",
-                "$mathdrop",
-                "$phrasedrop",
-                "$redpacket",
-            )
-        ):
-            # This is an airdrop command, process it
-            await self.process_airdrop_command(message)
-            return  # Don't process as regular message
 
         # Check if the bot should respond:
         # 1. Directly mentioned
@@ -2849,7 +2811,6 @@ class JakeyBot(commands.Bot):
                                 "analyze_image": ["image_url"],
                                 "remember_user_info": ["user_id", "information_type", "information"],
                                 "search_user_memory": ["user_id", "query"],
-                                "tip_user": ["recipient_id", "amount", "token"],
                                 "discord_send_message": ["channel_id", "content"],
                                 "discord_send_dm": ["user_id", "content"],
                                 "fattips_send_tip": ["from_user_id", "to_user_id", "amount", "token"],
@@ -4063,685 +4024,6 @@ class JakeyBot(commands.Bot):
                 # Wait a bit before continuing to avoid rapid error loops
                 await asyncio.sleep(60)
 
-    async def process_airdrop_command(self, original_message):
-        """Process airdrop commands automatically"""
-        content = original_message.content.lower()
-
-        # Check if this is an airdrop command we should process
-        if not content.startswith(
-            (
-                "$airdrop",
-                "$triviadrop",
-                "$mathdrop",
-                "$phrasedrop",
-                "$redpacket",
-                "$ airdrop",
-                "$ triviadrop",
-                "$ mathdrop",
-                "$ phrasedrop",
-                "$ redpacket",
-            )
-        ):
-            return
-
-            # Check if server is in whitelist (if whitelist is enabled)
-        if AIRDROP_SERVER_WHITELIST:
-            whitelist_servers = [
-                s.strip() for s in AIRDROP_SERVER_WHITELIST.split(",") if s.strip()
-            ]
-            if str(original_message.guild.id) not in whitelist_servers:
-                logger.debug(
-                    f"Server {original_message.guild.id} not in airdrop whitelist"
-                )
-                return
-
-        # Check if user is in ignore list
-        ignore_users_list = (
-            AIRDROP_IGNORE_USERS.split(",") if AIRDROP_IGNORE_USERS else []
-        )
-        if str(original_message.author.id) in ignore_users_list:
-            return
-
-        logger.debug(f"Detected potential drop: {original_message.content}")
-
-        try:
-            # Wait for the tip.cc bot response - increased timeout for slow tip.cc responses
-            tip_cc_message = await self.wait_for(
-                "message",
-                timeout=15,  # Increased to 15s to handle slow tip.cc responses
-                check=lambda m: (
-                    m.author.id == 617037497574359050
-                    and m.channel.id == original_message.channel.id
-                    and m.embeds
-                ),
-            )
-        except asyncio.TimeoutError:
-            logger.warning(
-                f"Timeout waiting for tip.cc message in {original_message.channel.name}"
-            )
-            return
-
-        if not tip_cc_message.embeds:
-            return
-
-        embed = tip_cc_message.embeds[0]
-        drop_ends_in = (
-            (embed.timestamp.timestamp() - time.time()) if embed.timestamp else 5
-        )
-
-        # Check if drop expires too soon
-        if AIRDROP_IGNORE_TIME_UNDER > 0 and drop_ends_in < AIRDROP_IGNORE_TIME_UNDER:
-            logger.debug(
-                f"Ignoring drop with only {drop_ends_in:.1f}s remaining (threshold: {AIRDROP_IGNORE_TIME_UNDER}s)"
-            )
-            return
-
-        # Check if drop value is too low (extract from description if available)
-        if AIRDROP_IGNORE_DROPS_UNDER > 0:
-            drop_value = self._extract_drop_value(embed)
-            if drop_value is not None and drop_value < AIRDROP_IGNORE_DROPS_UNDER:
-                logger.debug(
-                    f"Ignoring drop worth ${drop_value:.2f} (threshold: ${AIRDROP_IGNORE_DROPS_UNDER:.2f})"
-                )
-                return
-
-        # Apply delay logic - optimized for ultra-fast airdrops
-        if drop_ends_in <= 10:  # For fast airdrops (1-10s), minimize delay
-            if AIRDROP_SMART_DELAY:
-                # Very aggressive delay for fast airdrops - max 0.5s
-                delay = min(drop_ends_in / 20, 0.5) if drop_ends_in > 1 else 0
-            elif AIRDROP_RANGE_DELAY:
-                delay = uniform(0, 0.2)  # Minimal random delay
-            else:
-                delay = 0  # No delay for fast airdrops
-        else:
-            # Use normal delay logic for longer airdrops
-            await self.maybe_delay(drop_ends_in)
-            delay = 0  # Skip the sleep below since we already waited
-
-        if delay > 0:
-            logger.debug(f"Fast airdrop delay: {round(delay, 3)}s")
-            await asyncio.sleep(delay)
-
-        try:
-            # Get embed title safely (may be None)
-            embed_title = (embed.title or "").lower()
-
-            # Airdrop - Optimized for 1-10s window
-            if "airdrop" in embed_title and not AIRDROP_DISABLE_AIRDROP:
-                if tip_cc_message.components and tip_cc_message.components[0].children:
-                    button = tip_cc_message.components[0].children[0]
-
-                    # Ultra-fast retry logic - no delays, minimal validation
-                    for attempt in range(2):  # Only 2 attempts for speed
-                        try:
-                            # Skip most validations for speed - only check if button is disabled
-                            if getattr(button, "disabled", False):
-                                logger.debug("Airdrop button disabled - drop closed")
-                                break
-
-                            # Click with reasonable timeout for network latency
-                            await asyncio.wait_for(button.click(), timeout=5.0)
-
-                            logger.info(
-                                f"Entered airdrop in {original_message.channel.name}"
-                            )
-                            break  # Success
-
-                        except asyncio.TimeoutError:
-                            # Immediate retry on timeout - no sleeping
-                            if attempt == 0:  # Only log first timeout
-                                logger.debug(
-                                    "Airdrop click timeout, retrying immediately..."
-                                )
-
-                        except discord.HTTPException as e:
-                            # Fast error handling - no retries for most HTTP errors
-                            if "10008" in str(e):  # Unknown Message
-                                logger.debug("Airdrop expired (404)")
-                            elif "50035" in str(e):  # Invalid Form Body
-                                logger.debug("Airdrop closed (400)")
-                            else:
-                                logger.debug(f"Airdrop HTTP error: {e}")
-                            break
-
-                        except discord.ClientException as e:
-                            # One immediate retry on client error, then give up
-                            if attempt == 0:
-                                logger.debug("Airdrop client error, retrying...")
-                            else:
-                                logger.debug(f"Airdrop client error failed: {e}")
-
-                        except Exception as e:
-                            logger.debug(f"Airdrop unexpected error: {e}")
-                            break
-
-            # Phrase drop
-            elif "phrase drop" in embed_title and not AIRDROP_DISABLE_PHRASEDROP:
-                phrase = clean_phrase_comprehensive(embed.description)
-                if phrase:
-                    async with original_message.channel.typing():
-                        await asyncio.sleep(self.typing_delay(phrase))
-                    await original_message.channel.send(phrase)
-                    logger.info(
-                        f"Entered phrase drop in {original_message.channel.name}"
-                    )
-                else:
-                    logger.warning(
-                        f"Failed to extract phrase from embed: {embed.description}"
-                    )
-
-            # Math drop
-            elif "math" in embed_title and not AIRDROP_DISABLE_MATHDROP:
-                expr = embed.description.split("`")[1].strip()
-                answer = self.safe_eval_math(expr)
-                if answer is not None:
-                    answer = (
-                        int(answer)
-                        if isinstance(answer, float) and answer.is_integer()
-                        else answer
-                    )
-                    async with original_message.channel.typing():
-                        await asyncio.sleep(self.typing_delay(str(answer)))
-                    await original_message.channel.send(str(answer))
-                    logger.info(f"Entered math drop in {original_message.channel.name}")
-
-            # Trivia drop
-            elif "trivia" in embed_title and not AIRDROP_DISABLE_TRIVIADROP:
-                category = embed.title.split("Trivia time - ")[1].strip()
-                question = embed.description.replace("**", "").split("*")[1].strip()
-
-                # VALIDATE category input to prevent directory traversal and injection attacks
-                if not self._validate_trivia_category(category):
-                    logger.warning(f"Invalid trivia category detected: {category}")
-                    return
-
-                # Use new trivia manager with database and caching
-                try:
-                    from utils.trivia_manager import trivia_manager
-
-                    # Find answer using enhanced trivia system with timeout to prevent blocking
-                    try:
-                        answer = await asyncio.wait_for(
-                            trivia_manager.find_trivia_answer(category, question),
-                            timeout=5.0,  # 5 second timeout for trivia lookup
-                        )
-                    except asyncio.TimeoutError:
-                        logger.warning(
-                            f"Trivia lookup timed out for question in {original_message.channel.name}"
-                        )
-                        answer = None
-                    except Exception as e:
-                        logger.error(f"Error during trivia lookup: {e}")
-                        answer = None
-
-                    if answer and tip_cc_message.components:
-                        for button in tip_cc_message.components[0].children:
-                            if button.label.strip() == answer.strip():
-                                # Add timeout handling and retry logic for button clicks
-                                for attempt in range(3):  # Retry up to 3 times
-                                    try:
-                                        await asyncio.wait_for(
-                                            button.click(), timeout=10.0
-                                        )
-                                        # Record successful trivia completion for learning with timeout
-                                        try:
-                                            await asyncio.wait_for(
-                                                trivia_manager.record_successful_answer(
-                                                    category,
-                                                    question,
-                                                    answer,
-                                                    channel_id=str(
-                                                        original_message.channel.id
-                                                    ),
-                                                    guild_id=str(
-                                                        original_message.guild.id
-                                                    )
-                                                    if original_message.guild
-                                                    else None,
-                                                ),
-                                                timeout=5.0,
-                                            )
-
-                                        except asyncio.TimeoutError:
-                                            logger.warning(
-                                                f"Trivia success recording timed out in {original_message.channel.name}"
-                                            )
-                                        except Exception as e:
-                                            logger.error(
-                                                f"Error recording trivia success: {e}"
-                                            )
-
-                                        # Success - both button click and recording completed
-                                        logger.info(
-                                            f"Entered trivia drop in {original_message.channel.name} (using enhanced trivia system)"
-                                        )
-                                        # Announce the correct answer in the channel
-                                        try:
-                                            await original_message.channel.send(
-                                                f"Trivia Answer: {answer}"
-                                            )
-                                        except Exception as e:
-                                            logger.error(
-                                                f"Failed to announce trivia answer: {e}"
-                                            )
-                                        return  # Success, exit function
-                                    except asyncio.TimeoutError:
-                                        logger.warning(
-                                            f"Timeout clicking trivia button (attempt {attempt + 1}/3)"
-                                        )
-                                        if (
-                                            attempt < 2
-                                        ):  # Don't sleep on the last attempt
-                                            await asyncio.sleep(
-                                                2**attempt
-                                            )  # Exponential backoff
-                                    except discord.HTTPException as e:
-                                        logger.error(
-                                            f"HTTP error clicking trivia button: {e}"
-                                        )
-                                        return  # Don't retry on HTTP errors
-                                    except discord.ClientException as e:
-                                        logger.warning(
-                                            f"Client error clicking trivia button (likely timeout): {e}"
-                                        )
-                                        if (
-                                            attempt < 2
-                                        ):  # Don't sleep on the last attempt
-                                            await asyncio.sleep(
-                                                2**attempt
-                                            )  # Exponential backoff
-                                    except Exception as e:
-                                        logger.debug(
-                                            f"Failed to click trivia button: {e}"
-                                        )
-                                        if (
-                                            attempt < 2
-                                        ):  # Don't sleep on the last attempt
-                                            await asyncio.sleep(
-                                                2**attempt
-                                            )  # Exponential backoff
-
-                    # No answer found - try random button as fallback if enabled
-                    if (
-                        not answer
-                        and tip_cc_message.components
-                        and TRIVIA_RANDOM_FALLBACK
-                    ):
-                        logger.info(
-                            f"No answer found for trivia question, trying random button in {original_message.channel.name}"
-                        )
-                        await self._try_random_trivia_button(
-                            tip_cc_message, original_message, category, question
-                        )
-
-                except ImportError:
-                    # Fallback to original method if trivia manager not available
-                    logger.warning(
-                        "Trivia manager not available, falling back to original method"
-                    )
-                    async with aiohttp.ClientSession() as session:
-                        async with session.get(
-                            f"https://raw.githubusercontent.com/QuartzWarrior/OTDB-Source/main/{quote(category)}.csv"
-                        ) as resp:
-                            if resp.status == 200:
-                                lines = (await resp.text()).splitlines()
-                                for line in lines:
-                                    q, a = line.split(",", 1)
-                                    if question == unquote(q).strip():
-                                        if tip_cc_message.components:
-                                            for button in tip_cc_message.components[
-                                                0
-                                            ].children:
-                                                if (
-                                                    button.label.strip()
-                                                    == unquote(a).strip()
-                                                ):
-                                                    # Add timeout handling and retry logic for button clicks
-                                                    for attempt in range(
-                                                        3
-                                                    ):  # Retry up to 3 times
-                                                        try:
-                                                            await asyncio.wait_for(
-                                                                button.click(),
-                                                                timeout=10.0,
-                                                            )
-                                                            # Record successful trivia completion for learning (fallback method)
-                                                            try:
-                                                                from utils.trivia_manager import (
-                                                                    trivia_manager,
-                                                                )
-
-                                                                await trivia_manager.record_successful_answer(
-                                                                    category,
-                                                                    question,
-                                                                    unquote(a).strip(),
-                                                                )
-                                                            except Exception as e:
-                                                                logger.debug(
-                                                                    f"Failed to record trivia answer (fallback): {e}"
-                                                                )
-
-                                                            logger.info(
-                                                                f"Entered trivia drop in {original_message.channel.name}"
-                                                            )
-                                                            # Announce the correct answer in the channel
-                                                            try:
-                                                                await original_message.channel.send(
-                                                                    f"Trivia Answer: {unquote(a).strip()}"
-                                                                )
-                                                            except Exception as e:
-                                                                logger.error(
-                                                                    f"Failed to announce trivia answer: {e}"
-                                                                )
-                                                            return  # Success, exit function
-                                                        except asyncio.TimeoutError:
-                                                            logger.warning(
-                                                                f"Timeout clicking trivia button (attempt {attempt + 1}/3)"
-                                                            )
-                                                            if (
-                                                                attempt < 2
-                                                            ):  # Don't sleep on the last attempt
-                                                                await asyncio.sleep(
-                                                                    2**attempt
-                                                                )  # Exponential backoff
-                                                        except (
-                                                            discord.HTTPException
-                                                        ) as e:
-                                                            logger.error(
-                                                                f"HTTP error clicking trivia button: {e}"
-                                                            )
-                                                            return  # Don't retry on HTTP errors
-                                                        except (
-                                                            discord.ClientException
-                                                        ) as e:
-                                                            logger.warning(
-                                                                f"Client error clicking trivia button (likely timeout): {e}"
-                                                            )
-                                                            if (
-                                                                attempt < 2
-                                                            ):  # Don't sleep on the last attempt
-                                                                await asyncio.sleep(
-                                                                    2**attempt
-                                                                )  # Exponential backoff
-                                                        except Exception as e:
-                                                            logger.error(
-                                                                f"Unexpected error clicking trivia button: {e}"
-                                                            )
-                                                            return  # Don't retry on unexpected errors
-
-                            # If we get here, no answer was found in fallback either - try random if enabled
-                            if tip_cc_message.components and TRIVIA_RANDOM_FALLBACK:
-                                logger.info(
-                                    f"Fallback method also failed, trying random button in {original_message.channel.name}"
-                                )
-                                await self._try_random_trivia_button(
-                                    tip_cc_message, original_message, category, question
-                                )
-
-            # Redpacket
-            elif "appeared" in embed_title and not AIRDROP_DISABLE_REDPACKET:
-                if tip_cc_message.components:
-                    button = tip_cc_message.components[0].children[0]
-                    if "envelope" in button.label.lower():
-                        # Add timeout handling and retry logic for button clicks
-                        for attempt in range(3):  # Retry up to 3 times
-                            try:
-                                await asyncio.wait_for(button.click(), timeout=10.0)
-                                logger.info(
-                                    f"Claimed redpacket in {original_message.channel.name}"
-                                )
-                                break  # Success, exit retry loop
-                            except asyncio.TimeoutError:
-                                logger.warning(
-                                    f"Timeout clicking redpacket button (attempt {attempt + 1}/3)"
-                                )
-                                if attempt < 2:  # Don't sleep on the last attempt
-                                    await asyncio.sleep(
-                                        2**attempt
-                                    )  # Exponential backoff
-                            except discord.HTTPException as e:
-                                logger.error(
-                                    f"HTTP error clicking redpacket button: {e}"
-                                )
-                                break  # Don't retry on HTTP errors
-                            except discord.ClientException as e:
-                                logger.warning(
-                                    f"Client error clicking redpacket button (likely timeout): {e}"
-                                )
-                                if attempt < 2:  # Don't sleep on the last attempt
-                                    await asyncio.sleep(
-                                        2**attempt
-                                    )  # Exponential backoff
-                            except Exception as e:
-                                logger.error(
-                                    f"Unexpected error clicking redpacket button: {e}"
-                                )
-                                break  # Don't retry on unexpected errors
-
-        except (
-            IndexError,
-            AttributeError,
-            discord.HTTPException,
-            discord.NotFound,
-        ) as e:
-            logger.warning(
-                f"Error handling drop in {original_message.channel.name}: {type(e).__name__}: {e}"
-            )
-            return
-
-    def typing_delay(self, text: str) -> float:
-        """Simulate typing time based on CPM."""
-        cpm = randint(AIRDROP_CPM_MIN, AIRDROP_CPM_MAX)
-        return len(text) / cpm * 60
-
-    def _validate_trivia_category(self, category: str) -> bool:
-        """Validate trivia category to prevent directory traversal and injection attacks."""
-        # Allow alphanumeric characters, spaces, hyphens, underscores, and colons
-        # This allows categories like "Entertainment: Music" or "Science: Technology"
-        if not re.match(r"^[a-zA-Z0-9\s\-_:]+$", category):
-            return False
-
-        # Prevent directory traversal attempts
-        if ".." in category or "/" in category or "\\" in category:
-            return False
-
-        # Prevent null bytes and other dangerous characters
-        if "\x00" in category or "\n" in category or "\r" in category:
-            return False
-
-        # Reasonable length limit (increased for longer category names)
-        if len(category) > 100:
-            return False
-
-        # Strip whitespace and check if still valid
-        cleaned_category = category.strip()
-        if not cleaned_category:
-            return False
-
-        return True
-
-    async def _try_random_trivia_button(
-        self, tip_cc_message, original_message, category: str, question: str
-    ):
-        """Try a random trivia button when no answer is known"""
-        try:
-            import random
-
-            if (
-                not tip_cc_message.components
-                or not tip_cc_message.components[0].children
-            ):
-                logger.warning("No buttons available for random trivia selection")
-                return
-
-            # Get all available buttons
-            buttons = list(tip_cc_message.components[0].children)
-            random_button = random.choice(buttons)
-            random_answer = random_button.label.strip()
-
-            logger.info(f"Trying random trivia answer: {random_answer}")
-
-            # Try to click the random button with retry logic
-            for attempt in range(3):  # Retry up to 3 times
-                try:
-                    await asyncio.wait_for(random_button.click(), timeout=10.0)
-
-                    # Record the random attempt for learning (marked as guess)
-                    try:
-                        from utils.trivia_manager import trivia_manager
-
-                        await trivia_manager.record_successful_answer(
-                            category,
-                            question,
-                            random_answer,
-                            channel_id=str(original_message.channel.id),
-                            guild_id=str(original_message.guild.id)
-                            if original_message.guild
-                            else None,
-                        )
-                        logger.info(f"Recorded random trivia guess: {random_answer}")
-                    except Exception as e:
-                        logger.debug(f"Failed to record random trivia guess: {e}")
-
-                    logger.info(
-                        f"Entered random trivia answer in {original_message.channel.name} (guess)"
-                    )
-                    return  # Success, exit function
-
-                except asyncio.TimeoutError:
-                    logger.warning(
-                        f"Timeout clicking random trivia button (attempt {attempt + 1}/3)"
-                    )
-                    if attempt < 2:  # Don't sleep on the last attempt
-                        await asyncio.sleep(2**attempt)  # Exponential backoff
-
-                except discord.HTTPException as e:
-                    logger.error(f"HTTP error clicking random trivia button: {e}")
-                    return  # Don't retry on HTTP errors
-
-                except discord.ClientException as e:
-                    logger.warning(
-                        f"Client error clicking random trivia button (likely timeout): {e}"
-                    )
-                    if attempt < 2:  # Don't sleep on the last attempt
-                        await asyncio.sleep(2**attempt)  # Exponential backoff
-
-                except Exception as e:
-                    logger.error(f"Unexpected error clicking random trivia button: {e}")
-                    return  # Don't retry on unexpected errors
-
-        except Exception as e:
-            logger.error(f"Error in random trivia button selection: {e}")
-
-    def safe_eval_math(self, expr: str):
-        """Safely evaluate basic math expressions using AST-based evaluation."""
-        import ast
-        import operator
-
-        # Validate input characters first
-        if not re.match(r"^[\d\.\+\-\*/%\(\)\s]+$", expr):
-            return None
-
-        # Supported operators for AST evaluation
-        operators = {
-            ast.Add: operator.add,
-            ast.Sub: operator.sub,
-            ast.Mult: operator.mul,
-            ast.Div: operator.truediv,
-            ast.USub: operator.neg,
-            ast.UAdd: operator.pos,
-            ast.Pow: operator.pow,
-            ast.Mod: operator.mod,
-        }
-
-        def eval_expr(node):
-            """Recursively evaluate AST nodes."""
-            if isinstance(node, ast.Constant):  # <number> (Python 3.8+)
-                if isinstance(node.value, (int, float)):
-                    return node.value
-                raise TypeError(f"Unsupported constant type: {type(node.value)}")
-            elif isinstance(node, ast.BinOp):  # <left> <operator> <right>
-                left = eval_expr(node.left)
-                right = eval_expr(node.right)
-                return operators[type(node.op)](left, right)
-            elif isinstance(node, ast.UnaryOp):  # <operator> <operand> e.g., -1
-                operand = eval_expr(node.operand)
-                return operators[type(node.op)](operand)
-            else:
-                raise TypeError(f"Unsupported node type: {type(node)}")
-
-        try:
-            tree = ast.parse(expr, mode="eval")
-            return eval_expr(tree.body)
-        except (SyntaxError, TypeError, ValueError, ZeroDivisionError):
-            return None
-
-    async def maybe_delay(self, drop_ends_in: float):
-        """Handle smart/range/manual delay before acting."""
-        if AIRDROP_SMART_DELAY:
-            # More conservative delay - wait for 1/5 of remaining time, but max 3 seconds
-            # Also ensure we don't wait longer than the drop duration minus a safety margin
-            delay = min(drop_ends_in / 5, 3.0) if drop_ends_in > 2 else 0
-        elif AIRDROP_RANGE_DELAY:
-            delay = uniform(AIRDROP_DELAY_MIN, AIRDROP_DELAY_MAX)
-        else:
-            delay = AIRDROP_DELAY_MIN
-        if delay > 0:
-            logger.debug(f"Waiting {round(delay, 2)}s before acting...")
-            await asyncio.sleep(delay)
-
-    def _extract_drop_value(self, embed) -> Optional[float]:
-        """Extract drop value from tip.cc embed."""
-        try:
-            # Check embed description for value patterns
-            if embed.description:
-                # Look for patterns like "$0.50", "0.50 USD", "50 cents", etc.
-                patterns = [
-                    r"\$(\d+\.?\d*)",  # $0.50
-                    r"(\d+\.?\d*)\s*USD",  # 0.50 USD
-                    r"(\d+\.?\d*)\s*dollar",  # 0.50 dollar
-                    r"(\d+)\s*cent",  # 50 cents
-                ]
-
-                for pattern in patterns:
-                    match = re.search(pattern, embed.description, re.IGNORECASE)
-                    if match:
-                        value = float(match.group(1))
-                        # Convert cents to dollars if needed
-                        if "cent" in pattern.lower() and value > 1:
-                            value = value / 100
-                        return value
-
-            # Check embed title for value patterns
-            if embed.title:
-                title_patterns = [
-                    r"\$(\d+\.?\d*)",
-                    r"(\d+\.?\d*)\s*USD",
-                ]
-
-                for pattern in title_patterns:
-                    match = re.search(pattern, embed.title, re.IGNORECASE)
-                    if match:
-                        return float(match.group(1))
-
-            # Check embed fields if available
-            if hasattr(embed, "fields") and embed.fields:
-                for field in embed.fields:
-                    if field.name and "value" in field.name.lower():
-                        # Look for value in the field value
-                        if field.value:
-                            patterns = [r"\$(\d+\.?\d*)", r"(\d+\.?\d*)\s*USD"]
-                            for pattern in patterns:
-                                match = re.search(pattern, field.value, re.IGNORECASE)
-                                if match:
-                                    return float(match.group(1))
-
-        except Exception as e:
-            logger.debug(f"Error extracting drop value: {e}")
-
-        return None
-
     async def _welcome_poller(self):
         """Background task that polls for new members and sends welcome messages.
 
@@ -5359,14 +4641,12 @@ class JakeyBot(commands.Bot):
 `%keno [count]` - Generate random Keno numbers (1-10 numbers from 1-40, optional count parameter)
 `%ind_addr` - Generate a random Indian name and address
 
-**💰 TIP.CC COMMANDS:**
-`%bal` / `%bals` - Check tip.cc balances and auto-dismiss response
-`%confirm` - Manually click Confirm button on tip.cc confirmation messages
-`%tip <user> <amount> <currency> [message]` - Send a tip to a user (admin)
-`%airdrop <amount> <currency> [for] <duration>` - Create an airdrop (admin)
-`%transactions [limit]` - Show recent tip.cc transaction history
-`%tipstats` - Show tip.cc statistics and earnings
-`%airdropstatus` - Show current airdrop configuration and status
+**💰 FATTIPS COMMANDS:**
+`%bal` / `%bals` - Show Jakey's wallet balance and the top tippers (admin)
+`%transactions [limit]` - Show recent transaction history (admin)
+`%tipstats` - Show tip statistics and earnings (admin)
+`%airdropstatus` - Show current airdrop status (admin)
+*Tipping and airdrops are handled by FatTips — just ask Jakey in chat.*
 
 **🎨 AI & MEDIA COMMANDS:**
 `%image <prompt>` - Generate an image with artistic styles
@@ -5451,451 +4731,45 @@ class JakeyBot(commands.Bot):
                     "🤖 **AI Status (Queued):**\nPollinations: ✅ Online\nOpenRouter: ✅ Fallback Ready\nQueue: ✅ Active",
                 )
 
-            elif command_name == "bal":
-                # Check tip.cc balances and auto-dismiss response (alias for bals)
-                await self._safe_send_message(channel, "$bals top")
-                await asyncio.sleep(10)
-
-                # Find the last message from user 617037497574359050 (tip.cc bot)
-                tipcc_message = None
-                async for message in channel.history(limit=50):
-                    if message.author.id == 617037497574359050 and message.components:
-                        tipcc_message = message
-                        logger.info(
-                            f"Found tip.cc message with {len(message.components)} component(s)"
-                        )
-                        break
-
-                if tipcc_message:
-                    # Collect all buttons from all components
-                    all_buttons = []
-                    for component in tipcc_message.components:
-                        logger.info(
-                            f"Processing component with {len(component.children)} children"
-                        )
-                        for child in component.children:
-                            if child.type == discord.ComponentType.button:
-                                button_label = getattr(child, "label", None)
-                                button_emoji = getattr(child, "emoji", None)
-                                button_custom_id = getattr(
-                                    child, "custom_id", "unknown"
-                                )
-
-                                logger.info(
-                                    f"Found button - Label: {button_label}, Emoji: {button_emoji}, Custom ID: {button_custom_id}, Disabled: {getattr(child, 'disabled', False)}"
-                                )
-
-                                # Store button with its properties
-                                button_info = {
-                                    "button": child,
-                                    "label": button_label,
-                                    "emoji": button_emoji,
-                                    "custom_id": button_custom_id,
-                                    "disabled": getattr(child, "disabled", False),
-                                }
-                                all_buttons.append(button_info)
-
-                    if not all_buttons:
-                        logger.warning("No buttons found in tip.cc message")
-                        await self._safe_send_message(
-                            channel,
-                            "💀 **Could not find any buttons in tip.cc response**",
-                        )
-                        return True
-
-                    # Step 1: Click the next-page button (▶)
-                    next_page_button = None
-                    for button_info in all_buttons:
-                        if (
-                            "next-page" in button_info["custom_id"].lower()
-                            and not button_info["disabled"]
-                        ):
-                            next_page_button = button_info
-                            logger.info("Found next-page button")
-                            break
-
-                    if next_page_button:
-                        try:
-                            logger.info(f"Step 1: Clicking next-page button")
-                            await next_page_button["button"].click()
-                            logger.info("Successfully clicked next-page button")
-
-                            # Wait a moment for the page to update
-                            await asyncio.sleep(2)
-
-                            # Step 2: Find and click the dismiss button (❌)
-                            await asyncio.sleep(3)  # Additional wait before dismiss
-
-                            # Refresh the message to get updated components
-                            updated_message = None
-                            async for msg in channel.history(limit=10):
-                                if msg.id == tipcc_message.id:  # Same message ID
-                                    updated_message = msg
-                                    break
-
-                            if updated_message and updated_message.components:
-                                logger.info(
-                                    "Looking for dismiss button in updated message"
-                                )
-                                dismiss_button = None
-
-                                for component in updated_message.components:
-                                    for child in component.children:
-                                        if child.type == discord.ComponentType.button:
-                                            button_emoji = getattr(child, "emoji", None)
-                                            button_custom_id = getattr(
-                                                child, "custom_id", "unknown"
-                                            )
-
-                                            # Look for dismiss button by emoji or custom_id
-                                            if (
-                                                button_emoji
-                                                and hasattr(button_emoji, "name")
-                                                and button_emoji.name
-                                                in ["❌", "✖️", "x", "X"]
-                                            ):
-                                                dismiss_button = child
-                                                logger.info(
-                                                    f"Found dismiss button by emoji: {button_emoji.name}"
-                                                )
-                                                break
-                                            elif (
-                                                "dismiss" in button_custom_id.lower()
-                                                or "close" in button_custom_id.lower()
-                                            ):
-                                                dismiss_button = child
-                                                logger.info(
-                                                    f"Found dismiss button by custom_id: {button_custom_id}"
-                                                )
-                                                break
-
-                                    if dismiss_button:
-                                        break
-
-                                if dismiss_button and not getattr(
-                                    dismiss_button, "disabled", False
-                                ):
-                                    try:
-                                        logger.info(f"Step 2: Clicking dismiss button")
-                                        await dismiss_button.click()
-                                        logger.info(
-                                            "Successfully clicked dismiss button - message should be dismissed"
-                                        )
-                                        return True
-                                    except discord.errors.HTTPException as e:
-                                        logger.error(
-                                            f"Failed to click dismiss button: {e}"
-                                        )
-                                        # Don't return error to user since the next-page already worked
-                                        return True
-                                else:
-                                    logger.warning(
-                                        "Could not find or click dismiss button, but next-page worked"
-                                    )
-                                    return True
-
-                        except discord.errors.HTTPException as e:
-                            logger.error(f"Failed to click next-page button: {e}")
-                            await self._safe_send_message(
-                                channel,
-                                f"💀 **Error clicking next-page button:** {str(e)}",
-                            )
-                            return True
-                        except Exception as e:
-                            logger.error(
-                                f"Unexpected error in two-step button process: {e}"
-                            )
-                            await self._safe_send_message(
-                                channel, f"💀 **Error in button process:** {str(e)}"
-                            )
-                            return True
-                    else:
-                        # Fallback: Try to find any enabled button (including dismiss)
-                        logger.info("No next-page button found, trying fallback logic")
-                        for button_info in all_buttons:
-                            if not button_info["disabled"]:
-                                try:
-                                    logger.info(
-                                        f"Fallback: Clicking button: {button_info['custom_id']}"
-                                    )
-                                    await button_info["button"].click()
-                                    logger.info("Fallback button clicked")
-                                    return True
-                                except discord.errors.HTTPException as e:
-                                    logger.error(f"Fallback button click failed: {e}")
-                                    await self._safe_send_message(
-                                        channel,
-                                        f"💀 **Error clicking button:** {str(e)}",
-                                    )
-                                    return True
-                                except Exception as e:
-                                    logger.error(f"Unexpected error in fallback: {e}")
-                                    await self._safe_send_message(
-                                        channel, f"💀 **Unexpected error:** {str(e)}"
-                                    )
-                                    return True
-
-                        logger.warning("No enabled buttons found to click")
-                        await self._safe_send_message(
-                            channel,
-                            "💀 **No enabled buttons found in tip.cc response**",
-                        )
-                else:
-                    logger.warning("No tip.cc response found with components")
-                    await self._safe_send_message(
-                        channel, "💀 **No tip.cc response found**"
-                    )
-
-            elif command_name == "bals":
-                # Check tip.cc balances and auto-dismiss response
-                await self._safe_send_message(channel, "$bals top")
-                await asyncio.sleep(10)
-
-                # Find the last message from user 617037497574359050 (tip.cc bot)
-                tipcc_message = None
-                async for message in channel.history(limit=50):
-                    if message.author.id == 617037497574359050 and message.components:
-                        tipcc_message = message
-                        logger.info(
-                            f"Found tip.cc message with {len(message.components)} component(s)"
-                        )
-                        break
-
-                if tipcc_message:
-                    # Collect all buttons from all components
-                    all_buttons = []
-                    for component in tipcc_message.components:
-                        logger.info(
-                            f"Processing component with {len(component.children)} children"
-                        )
-                        for child in component.children:
-                            if child.type == discord.ComponentType.button:
-                                button_label = getattr(child, "label", None)
-                                button_emoji = getattr(child, "emoji", None)
-                                button_custom_id = getattr(
-                                    child, "custom_id", "unknown"
-                                )
-
-                                logger.info(
-                                    f"Found button - Label: {button_label}, Emoji: {button_emoji}, Custom ID: {button_custom_id}, Disabled: {getattr(child, 'disabled', False)}"
-                                )
-
-                                # Store button with its properties
-                                button_info = {
-                                    "button": child,
-                                    "label": button_label,
-                                    "emoji": button_emoji,
-                                    "custom_id": button_custom_id,
-                                    "disabled": getattr(child, "disabled", False),
-                                }
-                                all_buttons.append(button_info)
-
-                    if not all_buttons:
-                        logger.warning("No buttons found in tip.cc message")
-                        await self._safe_send_message(
-                            channel,
-                            "💀 **Could not find any buttons in tip.cc response**",
-                        )
-                        return True
-
-                    # Step 1: Click the next-page button (▶)
-                    next_page_button = None
-                    for button_info in all_buttons:
-                        if (
-                            "next-page" in button_info["custom_id"].lower()
-                            and not button_info["disabled"]
-                        ):
-                            next_page_button = button_info
-                            logger.info("Found next-page button")
-                            break
-
-                    if next_page_button:
-                        try:
-                            logger.info(f"Step 1: Clicking next-page button")
-                            await next_page_button["button"].click()
-                            logger.info("Successfully clicked next-page button")
-
-                            # Wait a moment for the page to update
-                            await asyncio.sleep(2)
-
-                            # Step 2: Find and click the dismiss button (❌)
-                            await asyncio.sleep(3)  # Additional wait before dismiss
-
-                            # Refresh the message to get updated components
-                            updated_message = None
-                            async for msg in channel.history(limit=10):
-                                if msg.id == tipcc_message.id:  # Same message ID
-                                    updated_message = msg
-                                    break
-
-                            if updated_message and updated_message.components:
-                                logger.info(
-                                    "Looking for dismiss button in updated message"
-                                )
-                                dismiss_button = None
-
-                                for component in updated_message.components:
-                                    for child in component.children:
-                                        if child.type == discord.ComponentType.button:
-                                            button_emoji = getattr(child, "emoji", None)
-                                            button_custom_id = getattr(
-                                                child, "custom_id", "unknown"
-                                            )
-
-                                            # Look for dismiss button by emoji or custom_id
-                                            if (
-                                                button_emoji
-                                                and hasattr(button_emoji, "name")
-                                                and button_emoji.name
-                                                in ["❌", "✖️", "x", "X"]
-                                            ):
-                                                dismiss_button = child
-                                                logger.info(
-                                                    f"Found dismiss button by emoji: {button_emoji.name}"
-                                                )
-                                                break
-                                            elif (
-                                                "dismiss" in button_custom_id.lower()
-                                                or "close" in button_custom_id.lower()
-                                            ):
-                                                dismiss_button = child
-                                                logger.info(
-                                                    f"Found dismiss button by custom_id: {button_custom_id}"
-                                                )
-                                                break
-
-                                    if dismiss_button:
-                                        break
-
-                                if dismiss_button and not getattr(
-                                    dismiss_button, "disabled", False
-                                ):
-                                    try:
-                                        logger.info(f"Step 2: Clicking dismiss button")
-                                        await dismiss_button.click()
-                                        logger.info(
-                                            "Successfully clicked dismiss button - message should be dismissed"
-                                        )
-                                        return True
-                                    except discord.errors.HTTPException as e:
-                                        logger.error(
-                                            f"Failed to click dismiss button: {e}"
-                                        )
-                                        # Don't return error to user since the next-page already worked
-                                        return True
-                                else:
-                                    logger.warning(
-                                        "Could not find or click dismiss button, but next-page worked"
-                                    )
-                                    return True
-
-                        except discord.errors.HTTPException as e:
-                            logger.error(f"Failed to click next-page button: {e}")
-                            await self._safe_send_message(
-                                channel,
-                                f"💀 **Error clicking next-page button:** {str(e)}",
-                            )
-                            return True
-                        except Exception as e:
-                            logger.error(
-                                f"Unexpected error in two-step button process: {e}"
-                            )
-                            await self._safe_send_message(
-                                channel, f"💀 **Error in button process:** {str(e)}"
-                            )
-                            return True
-                    else:
-                        # Fallback: Try to find any enabled button (including dismiss)
-                        logger.info("No next-page button found, trying fallback logic")
-                        for button_info in all_buttons:
-                            if not button_info["disabled"]:
-                                try:
-                                    logger.info(
-                                        f"Fallback: Clicking button: {button_info['custom_id']}"
-                                    )
-                                    await button_info["button"].click()
-                                    logger.info("Fallback button clicked")
-                                    return True
-                                except discord.errors.HTTPException as e:
-                                    logger.error(f"Fallback button click failed: {e}")
-                                    await self._safe_send_message(
-                                        channel,
-                                        f"💀 **Error clicking button:** {str(e)}",
-                                    )
-                                    return True
-                                except Exception as e:
-                                    logger.error(f"Unexpected error in fallback: {e}")
-                                    await self._safe_send_message(
-                                        channel, f"💀 **Unexpected error:** {str(e)}"
-                                    )
-                                    return True
-
-                        logger.warning("No enabled buttons found to click")
-                        await self._safe_send_message(
-                            channel,
-                            "💀 **No enabled buttons found in tip.cc response**",
-                        )
-                else:
-                    logger.warning("No tip.cc response found with components")
-                    await self._safe_send_message(
-                        channel, "💀 **No tip.cc response found**"
-                    )
-
-            elif command_name == "tip":
-                # Send a tip to a user using tip.cc (admin only)
-                if len(args) < 3:
-                    await self._safe_send_message(
-                        channel, "💀 **Usage:** `tip @user amount currency [message]`"
-                    )
-                    return True
-
-                recipient = args[0]
-                amount = args[1]
-                currency = args[2]
-                message = " ".join(args[3:]) if len(args) > 3 else ""
-
-                # Check if user is admin (using author_id from command data)
+            elif command_name in ("bal", "bals"):
+                # Show Jakey's FatTips wallet balance and the top tippers
                 author_id = command_data.get("author_id")
                 if not author_id or not is_admin(author_id):
                     await self._safe_send_message(
-                        channel,
-                        "💀 **Admin only command bro!** You can't spend Jakey's money!",
+                        channel, "💀 **Admin only command bro!**"
                     )
                     return True
 
                 try:
-                    # Validate recipient format
-                    if not recipient.startswith("<@") or not recipient.endswith(">"):
+                    from config import FATTIPS_ENABLED, FATTIPS_JAKEY_DISCORD_ID
+
+                    if not FATTIPS_ENABLED:
                         await self._safe_send_message(
                             channel,
-                            "💀 **Invalid recipient format.** Use `@username` format.",
+                            "❌ **FatTips integration is disabled.**\n"
+                            "Set `FATTIPS_ENABLED=true` to enable tipping.",
                         )
                         return True
 
-                    # Send the tip using tipcc_manager
-                    success = await self.tipcc_manager.send_tip_command(
-                        channel, recipient, amount, currency, message, str(author_id)
+                    from utils.fattips_manager import get_fattips_manager
+
+                    manager = get_fattips_manager()
+                    balance = await manager.get_formatted_balance(
+                        FATTIPS_JAKEY_DISCORD_ID
                     )
+                    leaderboard = await manager.get_formatted_leaderboard("tippers", 5)
 
-                    if success:
-                        response = f"🎯 **Tip sent!**\n"
-                        response += f"Sent {amount} {currency} to {recipient}"
-                        if message:
-                            response += f" with message: {message}"
-                        await self._safe_send_message(channel, response)
-                    else:
-                        await self._safe_send_message(
-                            channel,
-                            "💀 **Failed to send tip.** Check tip.cc bot status.",
-                        )
-
-                except Exception as e:
-                    logger.error(f"Error sending tip: {e}")
                     await self._safe_send_message(
                         channel,
-                        f"💀 **Error sending tip:** {sanitize_error_message(str(e))}",
+                        f"💰 **Jakey's FatTips Wallet**\n{balance}\n\n{leaderboard}",
                     )
-
+                except Exception as e:
+                    logger.error(f"Error getting balances: {e}")
+                    await self._safe_send_message(
+                        channel,
+                        f"💀 **Error getting balances:** {sanitize_error_message(str(e))}",
+                    )
+                return True
             elif command_name == "time":
                 # Show current time and date (supports timezone)
                 try:
@@ -6187,63 +5061,62 @@ class JakeyBot(commands.Bot):
                 )
                 return True
 
-            elif command_name == "confirm":
-                # Manually click Confirm button on tip.cc confirmation messages
-                await self._safe_send_message(channel, "$confirm")
-                await asyncio.sleep(3)
-
-                # Find the last message from tip.cc bot with confirm button
-                tipcc_message = None
-                async for message in channel.history(limit=20):
-                    if message.author.id == 617037497574359050 and message.components:
-                        tipcc_message = message
-                        break
-
-                if tipcc_message:
-                    # Look for confirm button
-                    for component in tipcc_message.components:
-                        for child in component.children:
-                            if child.type == discord.ComponentType.button:
-                                button_label = getattr(child, "label", "").lower()
-                                button_custom_id = getattr(
-                                    child, "custom_id", ""
-                                ).lower()
-
-                                if (
-                                    "confirm" in button_label
-                                    or "confirm" in button_custom_id
-                                ):
-                                    try:
-                                        await child.click()
-                                        await self._safe_send_message(
-                                            channel, "**✅ Confirmation clicked!**"
-                                        )
-                                        return True
-                                    except Exception as e:
-                                        logger.error(f"Error clicking confirm: {e}")
-                                        await self._safe_send_message(
-                                            channel,
-                                            f"💀 **Error clicking confirm:** {str(e)}",
-                                        )
-                                        return True
-
-                    await self._safe_send_message(
-                        channel, "💀 **No confirm button found.**"
-                    )
-                else:
-                    await self._safe_send_message(
-                        channel, "💀 **No tip.cc confirmation message found.**"
-                    )
-                return True
-
             elif command_name == "airdropstatus":
-                # Show current airdrop configuration and status
-                await self._safe_send_message(
-                    channel,
-                    "**🎁 Airdrop Status**\n\n**Current Configuration:**\n• **Status:** Active ✅\n• **Type:** Automatic\n• **Frequency:** Random\n• **Eligibility:** All users\n\n**Recent Activity:**\n• **Last Airdrop:** Checking...\n• **Total Distributed:** Tracking...\n• **Next Airdrop:** Random 🎲\n\n**💡 Use `%airdrop <amount> <currency>` to create manual airdrops (admin only)**",
-                )
-                return True
+                # Show current FatTips airdrop status
+                try:
+                    from config import FATTIPS_ENABLED, FATTIPS_JAKEY_DISCORD_ID
 
+                    if not FATTIPS_ENABLED:
+                        await self._safe_send_message(
+                            channel, "❌ **FatTips integration is disabled.**"
+                        )
+                        return True
+
+                    from utils.fattips_manager import get_fattips_manager
+
+                    manager = get_fattips_manager()
+                    airdrops = await manager.list_airdrops(limit=5)
+                    balance = await manager.get_formatted_balance(
+                        FATTIPS_JAKEY_DISCORD_ID
+                    )
+
+                    if isinstance(airdrops, dict) and "error" in airdrops:
+                        await self._safe_send_message(
+                            channel,
+                            f"💀 **Error fetching airdrops:** {airdrops['error']}",
+                        )
+                        return True
+
+                    entries = (
+                        airdrops.get("airdrops", [])
+                        if isinstance(airdrops, dict)
+                        else []
+                    )
+                    response = f"**🎁 Airdrop Status**\n\n{balance}\n\n"
+
+                    if not entries:
+                        response += "**Recent Airdrops:**\n📭 No airdrops found.\n"
+                    else:
+                        response += "**Recent Airdrops:**\n"
+                        for entry in entries:
+                            status = entry.get("status", "UNKNOWN")
+                            pot = entry.get("potSize", entry.get("amountTotal", 0))
+                            participants = entry.get("participantCount", 0)
+                            max_participants = entry.get("maxParticipants", 0)
+                            response += (
+                                f"• `{status}` — {float(pot or 0):.4f} SOL "
+                                f"({participants}/{max_participants} participants)\n"
+                            )
+
+                    response += "\n*Ask Jakey in chat to create an airdrop.*"
+                    await self._safe_send_message(channel, response)
+                except Exception as e:
+                    logger.error(f"Error getting airdrop status: {e}")
+                    await self._safe_send_message(
+                        channel,
+                        f"💀 **Error getting airdrop status:** {sanitize_error_message(str(e))}",
+                    )
+                return True
             elif command_name == "clearcache":
                 # Clear bot cache
                 author_id = command_data.get("author_id")
@@ -6469,71 +5342,38 @@ class JakeyBot(commands.Bot):
                     )
                 return True
 
-            elif command_name == "airdrop":
-                # Create an airdrop (admin only)
+            elif command_name == "transactions":
+                # Show recent FatTips transaction history
                 author_id = command_data.get("author_id")
                 if not author_id or not is_admin(author_id):
-                    await self._safe_send_message(channel, "💀 **Admin only command!**")
-                    return True
-
-                if len(args) < 2:
                     await self._safe_send_message(
-                        channel,
-                        "💀 **Usage:** `airdrop <amount> <currency> [for] <duration>`\n\nExample: `airdrop 1000 LTC for 1h`",
+                        channel, "💀 **Admin only command bro!**"
                     )
                     return True
 
                 try:
-                    amount = args[0]
-                    currency = args[1]
+                    from config import FATTIPS_ENABLED, FATTIPS_JAKEY_DISCORD_ID
 
-                    # Parse duration if provided
-                    duration = "30m"  # default
-                    if len(args) >= 4 and args[2].lower() == "for":
-                        duration = args[3]
-
-                    await self._safe_send_message(
-                        channel,
-                        f"**🎁 Creating Airdrop...**\n\n**Amount:** {amount} {currency}\n**Duration:** {duration}\n**Status:** Starting... 🚀\n\n*Use `%airdropstatus` to check progress*",
-                    )
-
-                    # In a real implementation, you'd integrate with tipcc_manager here
-                    await self._safe_send_message(
-                        channel,
-                        f"**✅ Airdrop created successfully!**\n\n**Prize:** {amount} {currency}\n**Duration:** {duration}\n**Participants:** 0\n\n*Good luck! 🎰*",
-                    )
-
-                except Exception as e:
-                    logger.error(f"Error creating airdrop: {e}")
-                    await self._safe_send_message(
-                        channel,
-                        f"💀 **Error creating airdrop:** {sanitize_error_message(str(e))}",
-                    )
-                return True
-
-            elif command_name == "transactions":
-                # Show recent tip.cc transaction history
-                try:
-                    await self._safe_send_message(channel, "$transactions")
-                    await asyncio.sleep(3)
-
-                    # Look for tip.cc response
-                    tipcc_message = None
-                    async for message in channel.history(limit=10):
-                        if message.author.id == 617037497574359050:
-                            tipcc_message = message
-                            break
-
-                    if tipcc_message:
+                    if not FATTIPS_ENABLED:
                         await self._safe_send_message(
-                            channel,
-                            "**📊 Recent Transactions**\n\n*Check the tip.cc response above for details* 💰",
+                            channel, "❌ **FatTips integration is disabled.**"
                         )
-                    else:
-                        await self._safe_send_message(
-                            channel, "💀 **No transaction history found.**"
-                        )
+                        return True
 
+                    from utils.fattips_manager import get_fattips_manager
+
+                    limit = 10
+                    if args:
+                        try:
+                            limit = max(1, min(int(args[0]), 25))
+                        except (TypeError, ValueError):
+                            limit = 10
+
+                    manager = get_fattips_manager()
+                    history = await manager.get_formatted_transactions(
+                        FATTIPS_JAKEY_DISCORD_ID, limit
+                    )
+                    await self._safe_send_message(channel, history)
                 except Exception as e:
                     logger.error(f"Error getting transactions: {e}")
                     await self._safe_send_message(
@@ -6543,28 +5383,59 @@ class JakeyBot(commands.Bot):
                 return True
 
             elif command_name == "tipstats":
-                # Show tip.cc statistics and earnings
+                # Show Jakey's FatTips tipping statistics
+                author_id = command_data.get("author_id")
+                if not author_id or not is_admin(author_id):
+                    await self._safe_send_message(
+                        channel, "💀 **Admin only command bro!**"
+                    )
+                    return True
+
                 try:
-                    await self._safe_send_message(channel, "$tipstats")
-                    await asyncio.sleep(3)
+                    from config import FATTIPS_ENABLED, FATTIPS_JAKEY_DISCORD_ID
 
-                    # Look for tip.cc response
-                    tipcc_message = None
-                    async for message in channel.history(limit=10):
-                        if message.author.id == 617037497574359050:
-                            tipcc_message = message
-                            break
-
-                    if tipcc_message:
+                    if not FATTIPS_ENABLED:
                         await self._safe_send_message(
-                            channel,
-                            "**📈 Tip Statistics**\n\n*Check the tip.cc response above for detailed stats* 💰",
+                            channel, "❌ **FatTips integration is disabled.**"
                         )
-                    else:
-                        await self._safe_send_message(
-                            channel, "💀 **No tip statistics found.**"
-                        )
+                        return True
 
+                    from utils.fattips_manager import get_fattips_manager
+
+                    manager = get_fattips_manager()
+                    stats = await manager.get_user_stats(FATTIPS_JAKEY_DISCORD_ID)
+
+                    if not isinstance(stats, dict) or "error" in stats:
+                        error = (
+                            stats.get("error", "unknown error")
+                            if isinstance(stats, dict)
+                            else "unknown error"
+                        )
+                        await self._safe_send_message(
+                            channel, f"💀 **Error fetching stats:** {error}"
+                        )
+                        return True
+
+                    tips_sent = stats.get("tipsSent") or {}
+                    tips_received = stats.get("tipsReceived") or {}
+                    airdrops_created = stats.get("airdropsCreated") or {}
+
+                    response = "📊 **Jakey's FatTips Stats**\n\n"
+                    response += (
+                        f"📤 **Tips Sent**: {tips_sent.get('count', 0)} "
+                        f"(${float(tips_sent.get('totalUsd') or 0):,.2f})\n"
+                    )
+                    response += (
+                        f"📥 **Tips Received**: {tips_received.get('count', 0)} "
+                        f"(${float(tips_received.get('totalUsd') or 0):,.2f})\n"
+                    )
+                    response += (
+                        f"🎁 **Airdrops Created**: {airdrops_created.get('count', 0)} "
+                        f"(${float(airdrops_created.get('totalDistributed') or 0):,.2f} distributed)\n"
+                    )
+                    response += f"🏆 **Airdrops Won**: {stats.get('airdropsWon', 0)}\n"
+
+                    await self._safe_send_message(channel, response)
                 except Exception as e:
                     logger.error(f"Error getting tipstats: {e}")
                     await self._safe_send_message(
@@ -6572,7 +5443,6 @@ class JakeyBot(commands.Bot):
                         f"💀 **Error getting tipstats:** {sanitize_error_message(str(e))}",
                     )
                 return True
-
             elif command_name == "remember":
                 # Remember important information about you
                 if not args:

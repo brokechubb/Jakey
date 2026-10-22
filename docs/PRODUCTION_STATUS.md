@@ -61,12 +61,12 @@ Jakey has successfully completed all verification tests and is ready for product
 - ✅ Configurable delays and participation controls
 - ✅ Smart retry logic with timeout protection
 
-### tip.cc Integration
+### FatTips Integration
 
-- ✅ Balance tracking with USD value conversion
-- ✅ Transaction history logging
-- ✅ Smart command formatting
-- ✅ Earnings statistics and profit tracking
+- ✅ On-chain wallet balance tracking (SOL/USDC/USDT)
+- ✅ Transaction history logging via the FatTips API
+- ✅ Tips, batch tips, airdrops, and rain
+- ✅ Earnings statistics and leaderboards
 - ✅ Multi-currency support
 
 ### Utility Commands

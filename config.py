@@ -168,33 +168,6 @@ GAME_TIP_MATH = float(os.getenv("GAME_TIP_MATH") or "0.05")
 GAME_TIP_RIDDLE = float(os.getenv("GAME_TIP_RIDDLE")
                         or "0.02")  # Harder, slightly more
 
-# Airdrop Configuration
-AIRDROP_PRESENCE = os.getenv("AIRDROP_PRESENCE", "invisible")
-AIRDROP_CPM_MIN = int(os.getenv("AIRDROP_CPM_MIN") or "200")
-AIRDROP_CPM_MAX = int(os.getenv("AIRDROP_CPM_MAX") or "310")
-AIRDROP_SMART_DELAY = os.getenv("AIRDROP_SMART_DELAY",
-                                "true").lower() == "true"
-AIRDROP_RANGE_DELAY = os.getenv("AIRDROP_RANGE_DELAY",
-                                "false").lower() == "true"
-AIRDROP_DELAY_MIN = float(os.getenv("AIRDROP_DELAY_MIN") or "0.0")
-AIRDROP_DELAY_MAX = float(os.getenv("AIRDROP_DELAY_MAX") or "1.0")
-AIRDROP_IGNORE_DROPS_UNDER = float(
-    os.getenv("AIRDROP_IGNORE_DROPS_UNDER") or "0.0")
-AIRDROP_IGNORE_TIME_UNDER = float(
-    os.getenv("AIRDROP_IGNORE_TIME_UNDER") or "0.0")
-AIRDROP_IGNORE_USERS = os.getenv("AIRDROP_IGNORE_USERS", "")
-AIRDROP_SERVER_WHITELIST = os.getenv("AIRDROP_SERVER_WHITELIST", "")
-AIRDROP_DISABLE_AIRDROP = (os.getenv("AIRDROP_DISABLE_AIRDROP",
-                                     "false").lower() == "true")
-AIRDROP_DISABLE_TRIVIADROP = (os.getenv("AIRDROP_DISABLE_TRIVIADROP",
-                                        "false").lower() == "true")
-AIRDROP_DISABLE_MATHDROP = (os.getenv("AIRDROP_DISABLE_MATHDROP",
-                                      "false").lower() == "true")
-AIRDROP_DISABLE_PHRASEDROP = (os.getenv("AIRDROP_DISABLE_PHRASEDROP",
-                                        "false").lower() == "true")
-AIRDROP_DISABLE_REDPACKET = (os.getenv("AIRDROP_DISABLE_REDPACKET",
-                                       "false").lower() == "true")
-
 # Database Configuration
 DATABASE_PATH = os.getenv("DATABASE_PATH", "data/jakey.db")
 

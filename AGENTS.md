@@ -88,7 +88,7 @@ This file provides guidance to agentic coding agents working with code in this r
 
 - Async operations with aiosqlite
 - Conversation history and user preferences
-- Tip.cc transaction tracking
+- FatTips transaction tracking and balance history
 - Airdrop claiming records
 
 **MCP Memory Server (`tools/mcp_memory_server.py`)**
@@ -388,8 +388,7 @@ The message relay feature now uses webhooks exclusively instead of direct channe
 - **`ai/ai_provider_manager.py`** - Multi-provider AI system with failover
 - **`ai/pollinations.py`** - Primary AI API integration with response uniqueness
 - **`ai/openrouter.py`** - Fallback AI provider for reliability
-- **`utils/tipcc_manager.py`** - Cryptocurrency tipping integration
-- **`utils/jakey_airdrop.py`** - Automated airdrop claiming system
+- **`utils/fattips_manager.py`** - Cryptocurrency tipping integration (FatTips API)
 - **`data/database.py`** - SQLite database operations for conversation/memory
 - **`tests/test_runner.py`** - Test suite execution and reporting
 

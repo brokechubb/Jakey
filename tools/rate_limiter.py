@@ -62,8 +62,6 @@ class UserRateLimiter:
                     'crawling': 5,
                     'get_crypto_price': 20,
                     'get_stock_price': 15,
-                    'tip_user': 10,
-                    'check_balance': 15,
                     'discord_send_message': 20,
                     'discord_send_dm': 10,
                     'default': 30
@@ -80,8 +78,6 @@ class UserRateLimiter:
                     'crawling': 30,
                     'get_crypto_price': 200,
                     'get_stock_price': 150,
-                    'tip_user': 50,
-                    'check_balance': 100,
                     'discord_send_message': 200,
                     'discord_send_dm': 50,
                     'default': 150
@@ -98,8 +94,6 @@ class UserRateLimiter:
                     'crawling': 100,
                     'get_crypto_price': 1000,
                     'get_stock_price': 750,
-                    'tip_user': 200,
-                    'check_balance': 500,
                     'discord_send_message': 1000,
                     'discord_send_dm': 200,
                     'default': 750
