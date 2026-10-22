@@ -48,6 +48,13 @@ The ladder only applies where Xenobia is reachable:
 | Guild not in `XENOBIA_GUILD_IDS` | Untouched, Jakey times out directly. |
 | Xenobia unreachable | Falls back to timing out directly. Warning into the void would mean the person is never timed out at all. |
 
+Restricting the ladder to Xenobia's guilds is deliberate, not a gap waiting
+to be filled. Jakey is in five servers and Xenobia is only in one, so a
+second warning store inside Jakey was considered and rejected: it would
+duplicate the moderation domain Xenobia owns and leave two different answers
+to "has this person been warned?". If the ladder is ever wanted everywhere,
+extend Xenobia's coverage instead of forking the ledger.
+
 ## Finding the user
 
 A tagged user is resolved from the message itself. Discord resolves a tag
