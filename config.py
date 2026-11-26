@@ -306,6 +306,9 @@ WELCOME_SERVER_IDS = os.getenv("WELCOME_SERVER_IDS", "").split(
 WELCOME_CHANNEL_IDS = os.getenv("WELCOME_CHANNEL_IDS", "").split(
     ","
 )  # Comma-separated list of channel IDs where welcome messages should be sent
+WELCOME_ROLES_CHANNEL_ID = os.getenv(
+    "WELCOME_ROLES_CHANNEL_ID", "1423523047855358042"
+)  # Channel where new members pick roles; always linked in welcome messages
 
 # Custom welcome prompt template with support for template variables
 WELCOME_PROMPT = os.getenv(

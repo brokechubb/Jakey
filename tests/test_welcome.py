@@ -162,5 +162,39 @@ class TestWelcomeErrorHandling(unittest.TestCase):
         self.assertIn("💀", fallback_message)
 
 
+class TestRolesDirective(unittest.TestCase):
+    """Test cases for the guaranteed roles call-to-action in welcomes"""
+
+    def test_appends_roles_link_when_missing(self):
+        """The roles channel link is appended when the AI omits it"""
+        from utils.welcome import ensure_roles_directive
+
+        result = ensure_roles_directive(
+            "Welcome to the pit, degenerate.", "1423523047855358042"
+        )
+
+        self.assertIn("Welcome to the pit, degenerate.", result)
+        self.assertIn("<#1423523047855358042>", result)
+        self.assertIn("Pick your roles", result)
+
+    def test_does_not_duplicate_existing_link(self):
+        """No second directive is added when the AI already linked the channel"""
+        from utils.welcome import ensure_roles_directive
+
+        message = "Grab your roles at <#1423523047855358042> before you play."
+
+        self.assertEqual(
+            ensure_roles_directive(message, "1423523047855358042"), message
+        )
+
+    def test_no_channel_configured_leaves_message_unchanged(self):
+        """An empty roles channel leaves the welcome message untouched"""
+        from utils.welcome import ensure_roles_directive
+
+        message = "Welcome to the pit."
+
+        self.assertEqual(ensure_roles_directive(message, ""), message)
+
+
 if __name__ == '__main__':
     unittest.main()

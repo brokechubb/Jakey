@@ -24,6 +24,7 @@ from bot.commands import is_admin
 
 # Import phrase sanitization utilities
 from utils.phrase_sanitizer import clean_phrase_comprehensive
+from utils.welcome import ensure_roles_directive
 
 # Setup logger
 logger = logging.getLogger(__name__)
@@ -1052,6 +1053,7 @@ from config import (
     WELCOME_CHANNEL_IDS,
     WELCOME_ENABLED,
     WELCOME_MESSAGE_MODEL,
+    WELCOME_ROLES_CHANNEL_ID,
     WELCOME_SERVER_IDS,
 )
 from media.image_generator import image_generator
@@ -4287,13 +4289,21 @@ class JakeyBot(commands.Bot):
         try:
             welcome_message = await self.generate_welcome_message(member, custom_prompt)
             if welcome_message:
+                welcome_message = ensure_roles_directive(
+                    welcome_message, WELCOME_ROLES_CHANNEL_ID
+                )
                 full_welcome_message = f"{member.mention} {welcome_message}"
                 await asyncio.sleep(1)
                 await welcome_channel.send(full_welcome_message)
                 logger.info(f"Sent welcome message to {member.name} in {welcome_channel.name}")
             else:
                 logger.warning(f"⚠️ AI returned None or empty for welcome message for {member.name} - using STATIC fallback")
-                fallback_message = f"Welcome {member.mention} to {member.guild.name}! 🎰💀 Ready to lose some money? Don't forget to pick your roles and join the degenerate casino! EZ money awaits! 🎲💰"
+                fallback_message = ensure_roles_directive(
+                    f"Welcome {member.mention} to {member.guild.name}! 🎰💀 "
+                    "Ready to lose some money? Join the degenerate casino! "
+                    "EZ money awaits! 🎲💰",
+                    WELCOME_ROLES_CHANNEL_ID,
+                )
                 await welcome_channel.send(fallback_message)
                 logger.warning(f"❌ Sent STATIC fallback welcome message to {member.name}")
         except discord.errors.RateLimited as e:
@@ -4308,7 +4318,12 @@ class JakeyBot(commands.Bot):
             logger.error(f"   Traceback: {traceback.format_exc()}")
             try:
                 logger.warning(f"⚠️ Attempting to send STATIC fallback message after exception for {member.name}")
-                fallback_message = f"Welcome {member.mention} to {member.guild.name}! 🎰💀 Ready to lose some money! Don't forget to pick your roles and join the degenerate casino! EZ money awaits! 🎲💰"
+                fallback_message = ensure_roles_directive(
+                    f"Welcome {member.mention} to {member.guild.name}! 🎰💀 "
+                    "Ready to lose some money! Join the degenerate casino! "
+                    "EZ money awaits! 🎲💰",
+                    WELCOME_ROLES_CHANNEL_ID,
+                )
                 await welcome_channel.send(fallback_message)
                 logger.warning(f"❌ Sent STATIC fallback welcome message after error for {member.name}")
             except:
